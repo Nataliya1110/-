@@ -1,0 +1,60 @@
+import { useState } from "react";
+import { Activity, LockKeyhole, Mail, UserRound } from "lucide-react";
+import { supabase } from "../lib/supabase";
+
+export default function AuthScreen() {
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      if (mode === "signup") {
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { data: { full_name: name.trim() } },
+        });
+        if (error) throw error;
+        setNotice(data.session
+          ? "Обліковий запис створено. Вітаємо у FitCoach Studio!"
+          : "Перевір пошту та підтвердь адресу електронної пошти, щоб увійти.");
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        if (error) throw error;
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Не вдалося виконати запит. Спробуй ще раз.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <main style={{minHeight:"100vh",display:"grid",placeItems:"center",padding:20,background:"#f7f7fb",margin:0}}>
+    <section style={{width:"min(430px,100%)",background:"#fff",border:"1px solid #eeeef3",borderRadius:18,padding:30,boxShadow:"0 18px 60px #2720440d"}}>
+      <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:26}}>
+        <div style={{width:44,height:44,borderRadius:13,display:"grid",placeItems:"center",background:"#eeeaff",color:"#796bdc"}}><Activity/></div>
+        <div><b style={{fontSize:19}}>fitcoach<span style={{color:"#887de0"}}>studio</span></b><small style={{display:"block",fontSize:9,letterSpacing:1,color:"#9da1ae"}}>ПАНЕЛЬ ТРЕНЕРА</small></div>
+      </div>
+      <h1 style={{fontSize:25,margin:"0 0 7px",color:"#303344"}}>{mode==="login"?"З поверненням!":"Створити акаунт"}</h1>
+      <p style={{fontSize:13,color:"#8d92a0",margin:"0 0 22px"}}>{mode==="login"?"Увійди до свого робочого простору.":"Зареєструй тренерський профіль FitCoach Studio."}</p>
+      <form onSubmit={submit} style={{display:"grid",gap:13}}>
+        {mode==="signup"&&<label style={{fontSize:11,color:"#747989"}}>Ім’я та прізвище<input required value={name} onChange={e=>setName(e.target.value)} placeholder="Твоє ім’я" style={fieldStyle}/></label>}
+        <label style={{fontSize:11,color:"#747989"}}><Mail size={14} style={{verticalAlign:"middle",marginRight:5}}/>Електронна пошта<input required type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com" style={fieldStyle}/></label>
+        <label style={{fontSize:11,color:"#747989"}}><LockKeyhole size={14} style={{verticalAlign:"middle",marginRight:5}}/>Пароль<input required type="password" minLength={8} autoComplete={mode==="login"?"current-password":"new-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Не менше 8 символів" style={fieldStyle}/></label>
+        <button disabled={busy} type="submit" style={{border:0,borderRadius:9,padding:13,background:"#796bdc",color:"#fff",fontWeight:700,cursor:"pointer",marginTop:5}}>{busy?"Зачекай...":mode==="login"?"Увійти":"Зареєструватися"}</button>
+      </form>
+      {notice&&<p role="status" style={{fontSize:12,lineHeight:1.5,color:"#686e7c",background:"#f6f5ff",padding:11,borderRadius:8,marginTop:15}}>{notice}</p>}
+      <p style={{textAlign:"center",fontSize:12,color:"#8d92a0",margin:"22px 0 0"}}>{mode==="login"?"Ще немає акаунта?":"Вже маєш акаунт?"} <button onClick={()=>{setMode(mode==="login"?"signup":"login");setNotice("");}} style={{border:0,background:"none",color:"#796bdc",fontWeight:700,cursor:"pointer"}}>{mode==="login"?"Зареєструватися":"Увійти"}</button></p>
+      <p style={{fontSize:10,color:"#a0a4b0",textAlign:"center",marginTop:20}}>Захищений вхід. Дані кожного тренера ізольовані політиками доступу Supabase.</p>
+    </section>
+  </main>;
+}
+const fieldStyle: React.CSSProperties = {display:"block",width:"100%",boxSizing:"border-box",marginTop:6,padding:"12px 13px",border:"1px solid #e8e8ef",borderRadius:8,fontSize:13,outlineColor:"#796bdc"};
