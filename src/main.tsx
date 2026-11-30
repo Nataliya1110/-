@@ -11,12 +11,30 @@ function Root() {
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setReady(true);
+    let mounted = true;
+
+    supabase.auth.getSession()
+      .then(({ data, error }) => {
+        if (!mounted) return;
+        if (error) console.error("Supabase getSession:", error.message);
+        setSession(data?.session ?? null);
+      })
+      .catch((error: unknown) => {
+        console.error("Supabase session initialization failed:", error);
+        if (mounted) setSession(null);
+      })
+      .finally(() => {
+        if (mounted) setReady(true);
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (mounted) setSession(nextSession);
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
-    return () => listener.subscription.unsubscribe();
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   if (!isSupabaseConfigured) return <App />;
