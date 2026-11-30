@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "./lib/supabase";
 import { Activity, Users, CalendarDays, Dumbbell, ClipboardList, TrendingUp, FileSpreadsheet, BrainCircuit, Plus, Search, Menu, X, ChevronRight, Sparkles, ArrowUpRight } from "lucide-react";
 
 type Section = "Огляд" | "Підопічні" | "Бібліотека вправ" | "Програми" | "Результати" | "Календар" | "Google Таблиці" | "ШІ-помічник";
@@ -19,7 +20,7 @@ const sections: {name: Section; icon: typeof Activity; group: string}[] = [
   {name:"Google Таблиці",icon:FileSpreadsheet,group:"ІНТЕГРАЦІЇ"},
   {name:"ШІ-помічник",icon:BrainCircuit,group:"ІНСТРУМЕНТИ"}
 ];
-export default function App() {
+export default function App({ userId }: { userId?: string }) {
   const [section,setSection] = useState<Section>("Огляд");
   const [clients,setClients] = useState(initialClients);
   const [search,setSearch] = useState("");
@@ -29,7 +30,33 @@ export default function App() {
   const [messages,setMessages] = useState(["Вітаю! Я допоможу аналізувати тренувальні дані та готувати чернетки програм. Наразі це демонстраційний режим."]);
   const [mobile,setMobile] = useState(false);
   const filtered = useMemo(()=>clients.filter(c=>(c.name+" "+c.goal).toLowerCase().includes(search.toLowerCase())),[clients,search]);
-  function addClient(){if(!newName.trim())return;setClients([...clients,{id:Date.now(),name:newName.trim(),goal:"Мету не вказано",status:"Новий",sessions:0,next:"Не заплановано"}]);setNewName("");setShowForm(false);}
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    let active = true;
+    supabase.from("clients").select("id,full_name,goal,status,created_at").order("created_at", { ascending: false })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) { console.error("Supabase clients:", error.message); return; }
+        setClients((data ?? []).map((row: any) => ({
+          id: row.id, name: row.full_name, goal: row.goal || "Мету не вказано",
+          status: row.status === "active" ? "Активна" : row.status === "paused" ? "Пауза" : "Архів",
+          sessions: 0, next: "Не заплановано"
+        })));
+      });
+    return () => { active = false; };
+  }, [userId]);
+  async function addClient(){
+    const name = newName.trim();
+    if (!name) return;
+    if (userId && supabase) {
+      const { data, error } = await supabase.from("clients").insert({ trainer_id: userId, full_name: name, goal: null }).select("id,full_name,goal,status").single();
+      if (error) { window.alert("Не вдалося зберегти підопічного: " + error.message); return; }
+      if (data) setClients(current => [{ id: data.id, name: data.full_name, goal: data.goal || "Мету не вказано", status: "Активна", sessions: 0, next: "Не заплановано" }, ...current]);
+    } else {
+      setClients(current => [...current,{id:Date.now(),name,goal:"Мету не вказано",status:"Новий",sessions:0,next:"Не заплановано"}]);
+    }
+    setNewName("");setShowForm(false);
+  }
   function send(){if(!prompt.trim())return;setMessages([...messages,prompt.trim(),"Демо-режим: після підключення бази даних я зможу використовувати реальні програми, вправи та показники обраного підопічного."]);setPrompt("");}
   const heading = section==="Огляд"?"Добрий вечір!":section;
   return <div className="shell">
@@ -40,7 +67,7 @@ export default function App() {
       <div className="sidebar-help"><b>Потрібна допомога?</b><p>Підказки щодо роботи із системою</p><button onClick={()=>setSection("ШІ-помічник")}>Запитати помічника <ChevronRight size={14}/></button></div>
       <div className="trainer"><div className="avatar">Т</div><div><b>Тренер</b><small>Адміністратор</small></div></div>
     </aside>
-    <main><header><button className="mobile-menu" onClick={()=>setMobile(true)}><Menu/></button><span>FitCoach Studio　›　<b>{section}</b></span><small>● Усі дані збережено локально</small></header>
+    <main><header><button className="mobile-menu" onClick={()=>setMobile(true)}><Menu/></button><span>FitCoach Studio　›　<b>{section}</b></span><small>● {userId ? "Синхронізація з Supabase" : "Демо-режим · дані локальні"}</small></header>
       <div className="content">
         <div className="page-title"><div><small>{section==="Огляд"?"П’ЯТНИЦЯ, 27 ЛИСТОПАДА":"РОБОЧИЙ ПРОСТІР ТРЕНЕРА"}</small><h1>{heading}</h1><p>{section==="Огляд"?"Ось що сьогодні відбувається у твоїй тренувальній студії.":descriptions[section]}</p></div>{(section==="Огляд"||section==="Підопічні")&&<button className="primary" onClick={()=>setShowForm(true)}><Plus size={17}/> Додати підопічного</button>}</div>
         {section==="Огляд"&&<><div className="stats">{[["Усього підопічних",clients.length,"У твоїй базі"],["Тренувань за тиждень","14","+3 порівняно з минулим тижнем"],["Активні програми","9","У 3 людей незабаром оновлення"],["Заповненість даних","86%","За активними картками"]].map(([l,v,n],i)=><div className="stat" key={l}><div className="stat-icon">{[<Users/>,<CalendarDays/>,<Activity/>,<TrendingUp/>][i]}</div><span>{l}</span><strong>{v}</strong><small>{n}</small></div>)}</div><div className="panel"><div className="panel-head"><div><h2>Підопічні</h2><p>Швидкий доступ до карток</p></div><button className="link" onClick={()=>setSection("Підопічні")}>Усі підопічні <ChevronRight size={15}/></button></div><ClientTable clients={clients.slice(0,4)}/></div><div className="panel"><h2>Найближчі заняття</h2><p>Твій розклад на сьогодні</p><div className="events"><span>10:00　Ольга Мельник　—　Мобільність і постава</span><span>13:30　Марія Бондар　—　Силове тренування</span><span>18:00　Анна Коваленко　—　Ноги та сідниці</span></div></div></>}
