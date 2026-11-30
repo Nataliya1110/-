@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Activity, LockKeyhole, Mail, UserRound } from "lucide-react";
+import { Activity, LockKeyhole, Mail } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 export default function AuthScreen() {
@@ -9,10 +9,14 @@ export default function AuthScreen() {
   const [password, setPassword] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [resending, setResending] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!supabase) return;
+    if (!supabase) {
+      setNotice("Підключення до Supabase не налаштовано. Звернися до адміністратора сайту.");
+      return;
+    }
     setBusy(true);
     setNotice("");
     try {
@@ -20,12 +24,15 @@ export default function AuthScreen() {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { full_name: name.trim() } },
+          options: {
+            data: { full_name: name.trim() },
+            emailRedirectTo: window.location.origin,
+          },
         });
         if (error) throw error;
         setNotice(data.session
           ? "Обліковий запис створено. Вітаємо у FitCoach Studio!"
-          : "Перевір пошту та підтвердь адресу електронної пошти, щоб увійти.");
+          : "Ми надіслали лист для підтвердження адреси. Відкрий найновіший лист. Якщо посилання не спрацює, запроси новий лист нижче.");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
@@ -34,6 +41,29 @@ export default function AuthScreen() {
       setNotice(error instanceof Error ? error.message : "Не вдалося виконати запит. Спробуй ще раз.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function resendConfirmation() {
+    if (!supabase) return;
+    if (!email.trim()) {
+      setNotice("Спочатку введи адресу електронної пошти.");
+      return;
+    }
+    setResending(true);
+    setNotice("");
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+        options: { emailRedirectTo: window.location.origin },
+      });
+      if (error) throw error;
+      setNotice("Якщо для цієї адреси є непідтверджений обліковий запис, ми надіслали новий лист. Використовуй тільки найновіше посилання.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Не вдалося надіслати лист. Перевір адресу та спробуй ще раз.");
+    } finally {
+      setResending(false);
     }
   }
 
@@ -49,9 +79,10 @@ export default function AuthScreen() {
         {mode==="signup"&&<label style={{fontSize:11,color:"#747989"}}>Ім’я та прізвище<input required value={name} onChange={e=>setName(e.target.value)} placeholder="Твоє ім’я" style={fieldStyle}/></label>}
         <label style={{fontSize:11,color:"#747989"}}><Mail size={14} style={{verticalAlign:"middle",marginRight:5}}/>Електронна пошта<input required type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com" style={fieldStyle}/></label>
         <label style={{fontSize:11,color:"#747989"}}><LockKeyhole size={14} style={{verticalAlign:"middle",marginRight:5}}/>Пароль<input required type="password" minLength={8} autoComplete={mode==="login"?"current-password":"new-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Не менше 8 символів" style={fieldStyle}/></label>
-        <button disabled={busy} type="submit" style={{border:0,borderRadius:9,padding:13,background:"#796bdc",color:"#fff",fontWeight:700,cursor:"pointer",marginTop:5}}>{busy?"Зачекай...":mode==="login"?"Увійти":"Зареєструватися"}</button>
+        <button disabled={busy || resending} type="submit" style={{border:0,borderRadius:9,padding:13,background:"#796bdc",color:"#fff",fontWeight:700,cursor:"pointer",marginTop:5}}>{busy?"Зачекай...":mode==="login"?"Увійти":"Зареєструватися"}</button>
       </form>
-      {notice&&<p role="status" style={{fontSize:12,lineHeight:1.5,color:"#686e7c",background:"#f6f5ff",padding:11,borderRadius:8,marginTop:15}}>{notice}</p>}
+      <button type="button" disabled={resending || busy} onClick={resendConfirmation} style={{display:"block",width:"100%",border:0,background:"none",color:"#796bdc",fontSize:11,fontWeight:600,cursor:"pointer",padding:"13px 4px 0"}}>{resending?"Надсилаємо лист...":"Посилання недійсне? Надіслати лист підтвердження повторно"}</button>
+      {notice&&<p role="status" aria-live="polite" style={{fontSize:12,lineHeight:1.5,color:"#686e7c",background:"#f6f5ff",padding:11,borderRadius:8,marginTop:15}}>{notice}</p>}
       <p style={{textAlign:"center",fontSize:12,color:"#8d92a0",margin:"22px 0 0"}}>{mode==="login"?"Ще немає акаунта?":"Вже маєш акаунт?"} <button onClick={()=>{setMode(mode==="login"?"signup":"login");setNotice("");}} style={{border:0,background:"none",color:"#796bdc",fontWeight:700,cursor:"pointer"}}>{mode==="login"?"Зареєструватися":"Увійти"}</button></p>
       <p style={{fontSize:10,color:"#a0a4b0",textAlign:"center",marginTop:20}}>Захищений вхід. Дані кожного тренера ізольовані політиками доступу Supabase.</p>
     </section>
