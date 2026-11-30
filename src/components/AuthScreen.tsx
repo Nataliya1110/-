@@ -10,6 +10,8 @@ export default function AuthScreen() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
+  const [confirmationPending, setConfirmationPending] = useState(false);
+  const [otp, setOtp] = useState("");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -30,15 +32,35 @@ export default function AuthScreen() {
           },
         });
         if (error) throw error;
+        setConfirmationPending(!data.session);
         setNotice(data.session
           ? "Обліковий запис створено. Вітаємо у FitCoach Studio!"
-          : "Ми надіслали лист для підтвердження адреси. Відкрий найновіший лист. Якщо посилання не спрацює, запроси новий лист нижче.");
+          : "Ми надіслали лист для підтвердження адреси. Якщо посилання відкривається з помилкою, після налаштування листа з кодом введи одноразовий код нижче.");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
       }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Не вдалося виконати запит. Спробуй ще раз.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyEmailCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !email.trim() || !otp.trim()) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: otp.trim(), type: "email" });
+      if (error) throw error;
+      setNotice("Адресу підтверджено. Тепер можна увійти до FitCoach Studio.");
+      setConfirmationPending(false);
+      setMode("login");
+      setOtp("");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Код не підійшов. Перевір лист і спробуй ще раз.");
     } finally {
       setBusy(false);
     }
@@ -59,7 +81,8 @@ export default function AuthScreen() {
         options: { emailRedirectTo: window.location.origin },
       });
       if (error) throw error;
-      setNotice("Якщо для цієї адреси є непідтверджений обліковий запис, ми надіслали новий лист. Використовуй тільки найновіше посилання.");
+      setConfirmationPending(true);
+      setNotice("Якщо для цієї адреси є непідтверджений обліковий запис, ми надіслали новий лист. Використовуй тільки найновіший лист і код із нього.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Не вдалося надіслати лист. Перевір адресу та спробуй ще раз.");
     } finally {
@@ -81,6 +104,7 @@ export default function AuthScreen() {
         <label style={{fontSize:11,color:"#747989"}}><LockKeyhole size={14} style={{verticalAlign:"middle",marginRight:5}}/>Пароль<input required type="password" minLength={8} autoComplete={mode==="login"?"current-password":"new-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Не менше 8 символів" style={fieldStyle}/></label>
         <button disabled={busy || resending} type="submit" style={{border:0,borderRadius:9,padding:13,background:"#796bdc",color:"#fff",fontWeight:700,cursor:"pointer",marginTop:5}}>{busy?"Зачекай...":mode==="login"?"Увійти":"Зареєструватися"}</button>
       </form>
+      {confirmationPending&&<form onSubmit={verifyEmailCode} style={{display:"grid",gap:9,marginTop:14}}><label style={{fontSize:11,color:"#747989"}}>Одноразовий код із листа<input inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e=>setOtp(e.target.value)} placeholder="Введи код підтвердження" style={fieldStyle}/></label><button type="submit" disabled={busy || !otp.trim()} style={{border:0,borderRadius:9,padding:12,background:"#eeeaff",color:"#6558c7",fontWeight:700,cursor:"pointer"}}>{busy?"Перевіряємо...":"Підтвердити код"}</button></form>}
       <button type="button" disabled={resending || busy} onClick={resendConfirmation} style={{display:"block",width:"100%",border:0,background:"none",color:"#796bdc",fontSize:11,fontWeight:600,cursor:"pointer",padding:"13px 4px 0"}}>{resending?"Надсилаємо лист...":"Посилання недійсне? Надіслати лист підтвердження повторно"}</button>
       {notice&&<p role="status" aria-live="polite" style={{fontSize:12,lineHeight:1.5,color:"#686e7c",background:"#f6f5ff",padding:11,borderRadius:8,marginTop:15}}>{notice}</p>}
       <p style={{textAlign:"center",fontSize:12,color:"#8d92a0",margin:"22px 0 0"}}>{mode==="login"?"Ще немає акаунта?":"Вже маєш акаунт?"} <button onClick={()=>{setMode(mode==="login"?"signup":"login");setNotice("");}} style={{border:0,background:"none",color:"#796bdc",fontWeight:700,cursor:"pointer"}}>{mode==="login"?"Зареєструватися":"Увійти"}</button></p>
