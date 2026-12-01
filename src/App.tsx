@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase";
-import { Activity, Users, CalendarDays, Dumbbell, ClipboardList, TrendingUp, FileSpreadsheet, BrainCircuit, Plus, Search, Menu, X, ChevronRight, Sparkles, ArrowUpRight, CheckCircle2, CircleAlert, ExternalLink, LoaderCircle, UserRound } from "lucide-react";
+import { Activity, Users, CalendarDays, Dumbbell, ClipboardList, TrendingUp, FileSpreadsheet, BrainCircuit, Plus, Search, Menu, X, ChevronRight, ChevronLeft, Sparkles, ArrowUpRight, CheckCircle2, CircleAlert, ExternalLink, LoaderCircle, UserRound, Clock, Pencil, Trash2 } from "lucide-react";
 
 type Section = "Огляд" | "Клієнти" | "Бібліотека вправ" | "Програми" | "Результати" | "Календар" | "Google Таблиці" | "ШІ-помічник";
-type Client = { id: number; name: string; goal: string; status: string; sessions: number; next: string };
+type Client = { id: string | number; name: string; goal: string; status: string; sessions: number; next: string };
+type CalendarEvent = { id: string; clientId: string; clientName: string; title: string; date: string; time: string; duration: number; status: string; notes: string };
 const initialClients: Client[] = [
   { id: 1, name: "Анна Коваленко", goal: "Сила та тонус", status: "Активна", sessions: 18, next: "Сьогодні, 18:00" },
   { id: 2, name: "Марія Бондар", goal: "Зниження ваги", status: "Активна", sessions: 12, next: "Завтра, 10:00" },
@@ -34,6 +35,14 @@ export default function App({ userId }: { userId?: string }) {
   const [templateMessage,setTemplateMessage] = useState("");
   const [showOAuthInfo,setShowOAuthInfo] = useState(false);
   const [oauthRequested,setOauthRequested] = useState(false);
+  const [calendarEvents,setCalendarEvents] = useState<CalendarEvent[]>([]);
+  const [calendarWeek,setCalendarWeek] = useState(0);
+  const [calendarLoading,setCalendarLoading] = useState(false);
+  const [calendarError,setCalendarError] = useState("");
+  const [calendarModal,setCalendarModal] = useState(false);
+  const [editingEvent,setEditingEvent] = useState<CalendarEvent|null>(null);
+  const [eventForm,setEventForm] = useState({clientId:"",title:"",date:localDate(new Date()),time:"10:00",duration:"60",notes:""});
+  const [eventSaving,setEventSaving] = useState(false);
   const filtered = useMemo(()=>clients.filter(c=>(c.name+" "+c.goal).toLowerCase().includes(search.toLowerCase())),[clients,search]);
   useEffect(() => {
     if (!userId || !supabase) return;
@@ -59,6 +68,68 @@ export default function App({ userId }: { userId?: string }) {
     void loadClients();
     return () => { active = false; };
   }, [userId]);
+
+  async function calendarRequest(method:string, body?:any) {
+    if (!userId || !supabase) throw new Error("Увійди до облікового запису тренера.");
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session?.access_token) throw new Error("Сесія завершилася. Увійди повторно.");
+    const response = await fetch("/api/calendar", {
+      method,
+      headers: Object.assign({ Authorization: "Bearer " + data.session.access_token }, body ? { "Content-Type":"application/json" } : {}),
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Помилка роботи з календарем.");
+    return payload;
+  }
+  useEffect(() => {
+    if (section !== "Календар" || !userId || !supabase) return;
+    let active = true;
+    setCalendarLoading(true); setCalendarError("");
+    void calendarRequest("GET").then(payload => { if(active) setCalendarEvents(payload.events ?? []); })
+      .catch(error => { if(active) setCalendarError(error instanceof Error ? error.message : "Не вдалося завантажити календар."); })
+      .finally(() => { if(active) setCalendarLoading(false); });
+    return () => { active = false; };
+  }, [section,userId]);
+  function openNewEvent(date=localDate(new Date())) {
+    setEditingEvent(null);
+    setEventForm({clientId:"",title:"",date,time:"10:00",duration:"60",notes:""});
+    setCalendarError("");
+    setCalendarModal(true);
+  }
+  function openEditEvent(event:CalendarEvent) {
+    setEditingEvent(event);
+    setEventForm({clientId:event.clientId,title:event.title,date:event.date,time:event.time,duration:String(event.duration),notes:event.notes});
+    setCalendarError("");
+    setCalendarModal(true);
+  }
+  async function saveEvent() {
+    if (!eventForm.title.trim() || !eventForm.date || !eventForm.time) { setCalendarError("Заповни назву, дату та час тренування."); return; }
+    const client = clients.find(item=>String(item.id)===eventForm.clientId);
+    const body = Object.assign({},eventForm,{clientName:client?.name ?? "",duration:Number(eventForm.duration)||60},editingEvent?{id:editingEvent.id}:{});
+    setEventSaving(true); setCalendarError("");
+    try {
+      if (userId && supabase) {
+        const payload = await calendarRequest(editingEvent?"PUT":"POST",body);
+        if(editingEvent) setCalendarEvents(current=>current.map(event=>event.id===editingEvent.id?payload.event:event));
+        else setCalendarEvents(current=>[...current,payload.event]);
+      } else {
+        const localEvent:CalendarEvent=Object.assign({},body,{id:editingEvent?.id??String(Date.now()),status:"Заплановано"});
+        if(editingEvent) setCalendarEvents(current=>current.map(event=>event.id===editingEvent.id?localEvent:event));
+        else setCalendarEvents(current=>[...current,localEvent]);
+      }
+      setCalendarModal(false);
+    } catch(error) { setCalendarError(error instanceof Error?error.message:"Не вдалося зберегти тренування."); }
+    finally { setEventSaving(false); }
+  }
+  async function deleteEvent(event:CalendarEvent) {
+    if(!window.confirm("Видалити тренування «"+event.title+"»?")) return;
+    try {
+      if(userId && supabase) await calendarRequest("DELETE",{id:event.id});
+      setCalendarEvents(current=>current.filter(item=>item.id!==event.id));
+    } catch(error) { setCalendarError(error instanceof Error?error.message:"Не вдалося видалити тренування."); }
+  }
+
   async function addClient(){
     const name = newName.trim();
     if (!name) return;
@@ -122,7 +193,15 @@ export default function App({ userId }: { userId?: string }) {
         {section==="Бібліотека вправ"&&<div className="cards">{exerciseList.map((e,i)=><div className="exercise" key={e[0]}><div className={"exercise-art art"+i}><Dumbbell size={30}/></div><b>{e[0]}</b><p>{e[1]}</p><small>{e[2]} · {e[3]}</small></div>)}</div>}
         {section==="Програми"&&<div className="cards">{programList.map((p,i)=><div className="panel" key={p[0]}><small>ПРОГРАМА 0{i+1}</small><h2>{p[0]}</h2><p>{p[1]}</p><b>{p[2]}</b><p>{p[3]}</p></div>)}</div>}
         {section==="Результати"&&<div className="panel"><h2>Динаміка показників</h2><p>Приклад відстеження результатів клієнта</p><div className="chart">{[72.4,71.8,71.2,70.4,69.8,69.2].map((v,i)=><div key={i}><span>{v} кг</span><i style={{height:(v-60)*7}}/><small>{["Лип","Сер","Вер","Жов","Лис","Гру"][i]}</small></div>)}</div><small>Усі значення демонстраційні.</small></div>}
-        {section==="Календар"&&<div className="panel"><div className="panel-head"><h2>Листопад 2026</h2><span>Тиждень　⌄</span></div><div className="week">{["ПН 23","ВТ 24","СР 25","ЧТ 26","ПТ 27","СБ 28","НД 29"].map(d=><div key={d}><b>{d}</b>{d.includes("27")&&<><span>10:00 · Ольга</span><span>13:30 · Марія</span><span>18:00 · Анна</span></>}</div>)}</div><p>Загальний календар тренера та індивідуальні календарі клієнтів.</p></div>}
+        {section==="Календар"&&<div className="panel calendar-panel">
+          <div className="calendar-toolbar"><div><h2>{weekDates(calendarWeek)[0].toLocaleDateString("uk-UA",{month:"long",year:"numeric"})}</h2><p>{userId?"Розклад зберігається у Google Sheets":"Демо-календар · зміни лише в поточній сесії"}</p></div><div className="calendar-actions"><button className="calendar-icon-button" onClick={()=>setCalendarWeek(v=>v-1)} aria-label="Попередній тиждень"><ChevronLeft size={17}/></button><button className="calendar-today" onClick={()=>setCalendarWeek(0)}>Сьогодні</button><button className="calendar-icon-button" onClick={()=>setCalendarWeek(v=>v+1)} aria-label="Наступний тиждень"><ChevronRight size={17}/></button><button className="primary" onClick={()=>openNewEvent()}><Plus size={16}/> Додати тренування</button></div></div>
+          {calendarError&&<div className="inline-feedback error"><CircleAlert size={15}/>{calendarError}</div>}
+          {calendarLoading&&<div className="calendar-loading"><LoaderCircle className="spin"/> Завантажуємо розклад...</div>}
+          <div className="calendar-week-grid">{weekDates(calendarWeek).map((day,i)=>{const key=localDate(day);const events=calendarEvents.filter(event=>event.date===key).sort((a,b)=>a.time.localeCompare(b.time));return <div className={"calendar-day "+(key===localDate(new Date())?"today":"")} key={key}><div className="calendar-day-heading"><small>{["ПН","ВТ","СР","ЧТ","ПТ","СБ","НД"][i]}</small><b>{day.getDate()}</b></div><button className="add-day-event" onClick={()=>openNewEvent(key)} title="Додати тренування">+</button>{events.map(event=><div className="calendar-event" key={event.id}><b>{event.time} · {event.title}</b><small>{event.clientName||"Без клієнта"} · {event.duration} хв</small><div className="calendar-event-actions"><button onClick={()=>openEditEvent(event)} aria-label="Редагувати"><Pencil size={12}/></button><button onClick={()=>deleteEvent(event)} aria-label="Видалити"><Trash2 size={12}/></button></div></div>)}</div>})}</div>
+          <div className="calendar-foot"><Clock size={14}/> Натисни «+» у потрібному дні, щоб додати заняття. Олівець дозволяє змінити час, клієнта або опис.</div>
+          {!calendarEvents.length&&!calendarLoading&&<p className="calendar-empty">Поки немає запланованих тренувань. Додай перше заняття.</p>}
+        </div>}
+        {calendarModal&&<div className="backdrop" onClick={()=>setCalendarModal(false)}><div className="modal event-modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setCalendarModal(false)}><X/></button><h2>{editingEvent?"Редагувати тренування":"Нове тренування"}</h2><p>Заповни деталі заняття у своєму розкладі.</p><label>Клієнт</label><select value={eventForm.clientId} onChange={e=>setEventForm(v=>({...v,clientId:e.target.value}))}><option value="">Без прив’язки до клієнта</option>{clients.map(client=><option key={client.id} value={String(client.id)}>{client.name}</option>)}</select><label>Назва тренування</label><input value={eventForm.title} onChange={e=>setEventForm(v=>({...v,title:e.target.value}))} placeholder="Наприклад, Силове тренування"/><div className="event-fields"><div><label>Дата</label><input type="date" value={eventForm.date} onChange={e=>setEventForm(v=>({...v,date:e.target.value}))}/></div><div><label>Час</label><input type="time" value={eventForm.time} onChange={e=>setEventForm(v=>({...v,time:e.target.value}))}/></div></div><label>Тривалість</label><select value={eventForm.duration} onChange={e=>setEventForm(v=>({...v,duration:e.target.value}))}><option value="30">30 хв</option><option value="45">45 хв</option><option value="60">60 хв</option><option value="75">75 хв</option><option value="90">90 хв</option><option value="120">120 хв</option></select><label>Нотатки</label><textarea value={eventForm.notes} onChange={e=>setEventForm(v=>({...v,notes:e.target.value}))} placeholder="Додаткові деталі заняття"/>{calendarError&&<div className="inline-feedback error">{calendarError}</div>}<button className="primary event-save" onClick={saveEvent} disabled={eventSaving}>{eventSaving?<LoaderCircle className="spin"/>:<CheckCircle2 size={16}/>} {eventSaving?"Зберігаємо...":"Зберегти тренування"}</button></div></div>}
         {section==="Google Таблиці"&&<div className="sheets-workspace">
           <div className="sheets-intro"><div className="sheets-intro-icon"><FileSpreadsheet size={25}/></div><div><h2>Твої дані — в одному місці</h2><p>Підключай наявні таблиці або створюй шаблони вимірювань для контролю прогресу клієнтів.</p></div></div>
           <div className="sheets-grid">
@@ -153,7 +232,7 @@ export default function App({ userId }: { userId?: string }) {
     {showForm&&<div className="backdrop" onClick={()=>setShowForm(false)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setShowForm(false)}><X/></button><h2>Новий клієнт</h2><p>Додай людину до своєї бази</p><label>Ім’я та прізвище</label><input autoFocus value={newName} onChange={e=>setNewName(e.target.value)} placeholder="Наприклад, Анна Іваненко" onKeyDown={e=>e.key==="Enter"&&addClient()}/><button className="primary" onClick={addClient}>Додати</button></div></div>}
   </div>;
 }
-function ClientTable({clients}:{clients:Client[]}){return <div className="table-wrap"><table><thead><tr><th>КЛІЄНТ</th><th>МЕТА</th><th>ЗАНЯТЬ</th><th>НАСТУПНЕ ТРЕНУВАННЯ</th><th>СТАТУС</th></tr></thead><tbody>{clients.map(c=><tr key={c.id}><td><b>{c.name}</b></td><td>{c.goal}</td><td>{c.sessions}</td><td>{c.next}</td><td><span className={c.status==="Активна"?"status":"status paused"}>{c.status}</span></td></tr>)}</tbody></table></div>}
+function localDate(date:Date){const y=date.getFullYear();const m=String(date.getMonth()+1).padStart(2,"0");const d=String(date.getDate()).padStart(2,"0");return y+"-"+m+"-"+d;}\nfunction weekDates(offset:number){const today=new Date();const monday=new Date(today);monday.setHours(0,0,0,0);monday.setDate(today.getDate()-((today.getDay()+6)%7)+offset*7);return Array.from({length:7},(_,i)=>{const day=new Date(monday);day.setDate(monday.getDate()+i);return day;});}\nfunction ClientTable({clients}:{clients:Client[]}){return <div className="table-wrap"><table><thead><tr><th>КЛІЄНТ</th><th>МЕТА</th><th>ЗАНЯТЬ</th><th>НАСТУПНЕ ТРЕНУВАННЯ</th><th>СТАТУС</th></tr></thead><tbody>{clients.map(c=><tr key={c.id}><td><b>{c.name}</b></td><td>{c.goal}</td><td>{c.sessions}</td><td>{c.next}</td><td><span className={c.status==="Активна"?"status":"status paused"}>{c.status}</span></td></tr>)}</tbody></table></div>}
 const descriptions:Record<Section,string>={"Огляд":"Огляд тренерської студії.","Клієнти":"Картки клієнтів, їхні цілі та історія тренувань.","Бібліотека вправ":"Колекція рухів, технік і тренувальних підказок.","Програми":"Створюй плани, об’єднуй вправи в комплекси та призначай їх підопічним.","Результати":"Порівнюй вимірювання, фізичні показники та динаміку клієнтів.","Календар":"Загальний розклад тренера та індивідуальні календарі клієнтів.","Google Таблиці":"Підключення наявних таблиць і створення нових шаблонів.","ШІ-помічник":"Допомога з програмами, аналізом прогресу та плануванням тренувань."};
 const exerciseList=[["Присідання з власною вагою","Ноги · сідниці","Початковий","Без обладнання"],["Сідничний місток","Сідниці · задня поверхня стегна","Початковий","Килимок"],["Тяга гантелей у нахилі","Спина · біцепс","Середній","Гантелі"],["Планка","Кор · стабілізація","Середній","Килимок"],["Зворотні випади","Ноги · баланс","Середній","Без обладнання"],["Жим гантелей лежачи","Груди · трицепс","Середній","Гантелі"]];
 const programList=[["Силове тренування · усе тіло","3 тренування на тиждень","Анна Коваленко","8 вправ"],["Мобільність і постава","2 тренування на тиждень","Ольга Мельник","6 вправ"],["Зниження ваги · база","3 тренування на тиждень","Марія Бондар","10 вправ"]];
