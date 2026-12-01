@@ -5,6 +5,7 @@ import { Activity, Users, CalendarDays, Dumbbell, ClipboardList, TrendingUp, Fil
 type Section = "Огляд" | "Клієнти" | "Бібліотека вправ" | "Програми" | "Результати" | "Календар" | "Google Таблиці" | "ШІ-помічник";
 type Client = { id: string | number; name: string; goal: string; status: string; sessions: number; next: string };
 type CalendarEvent = { id: string; clientId: string; clientName: string; title: string; date: string; time: string; duration: number; status: string; notes: string };
+type TrainingProgram = { id: string; name: string; status: string; clientId: string; startDate: string; endDate: string; description: string };
 const initialClients: Client[] = [
   { id: 1, name: "Анна Коваленко", goal: "Сила та тонус", status: "Активна", sessions: 18, next: "Сьогодні, 18:00" },
   { id: 2, name: "Марія Бондар", goal: "Зниження ваги", status: "Активна", sessions: 12, next: "Завтра, 10:00" },
@@ -38,6 +39,13 @@ export default function App({ userId }: { userId?: string }) {
   const [clientSheetUrl,setClientSheetUrl] = useState("");
   const [calendarEvents,setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [activePrograms,setActivePrograms] = useState<number | null>(-1);
+  const [programs,setPrograms] = useState<TrainingProgram[]>([]);
+  const [programLoading,setProgramLoading] = useState(false);
+  const [programError,setProgramError] = useState("");
+  const [programModal,setProgramModal] = useState(false);
+  const [editingProgram,setEditingProgram] = useState<TrainingProgram|null>(null);
+  const [programSaving,setProgramSaving] = useState(false);
+  const [programForm,setProgramForm] = useState({name:"",clientId:"",status:"Активна",startDate:localDate(new Date()),endDate:"",description:""});
   const [calendarWeek,setCalendarWeek] = useState(0);
   const [calendarLoading,setCalendarLoading] = useState(false);
   const [calendarError,setCalendarError] = useState("");
@@ -81,15 +89,64 @@ export default function App({ userId }: { userId?: string }) {
         const response = await fetch("/api/programs", { headers: { Authorization: `Bearer ${data.session.access_token}` } });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Не вдалося завантажити програми.");
-        if (active) setActivePrograms(Number(payload.activeCount ?? 0));
+        if (active) { setPrograms(payload.programs ?? []); setActivePrograms(Number(payload.activeCount ?? 0)); }
       } catch (error) {
-        if (active) setActivePrograms(null);
+        if (active) { setActivePrograms(null); setProgramError(error instanceof Error ? error.message : "Не вдалося завантажити програми."); }
         console.error(error);
       }
     }
     void loadPrograms();
     return () => { active = false; };
   }, [section, userId]);
+
+  async function programRequest(method:string, body?:any) {
+    if (!userId || !supabase) throw new Error("Увійди до облікового запису тренера.");
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session?.access_token) throw new Error("Сесія завершилася. Увійди повторно.");
+    const response = await fetch("/api/programs", {
+      method,
+      headers: Object.assign({ Authorization: "Bearer " + data.session.access_token }, body ? { "Content-Type":"application/json" } : {}),
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Помилка роботи з програмами.");
+    return payload;
+  }
+  function openProgram(program?:TrainingProgram) {
+    setEditingProgram(program ?? null);
+    setProgramForm(program ? { name:program.name, clientId:program.clientId, status:program.status, startDate:program.startDate, endDate:program.endDate, description:program.description } : { name:"", clientId:"", status:"Активна", startDate:localDate(new Date()), endDate:"", description:"" });
+    setProgramError("");
+    setProgramModal(true);
+  }
+  async function saveProgram() {
+    if (!programForm.name.trim()) { setProgramError("Вкажи назву програми."); return; }
+    setProgramSaving(true); setProgramError("");
+    try {
+      const body = { ...programForm, ...(editingProgram ? { id:editingProgram.id } : {}) };
+      if (userId && supabase) {
+        const payload = await programRequest(editingProgram ? "PUT" : "POST", body);
+        if (editingProgram) setPrograms(current => current.map(item => item.id === editingProgram.id ? payload.program : item));
+        else setPrograms(current => [payload.program, ...current]);
+      } else {
+        const item:TrainingProgram = { ...body, id:editingProgram?.id ?? String(Date.now()), description:programForm.description };
+        setPrograms(current => editingProgram ? current.map(p => p.id===item.id?item:p) : [item,...current]);
+      }
+      setProgramModal(false);
+      const next = programs.map(p => p.id===editingProgram?.id ? { ...p, ...body } : p);
+      if (!editingProgram && (!userId || !supabase)) next.unshift({ ...body, id:String(Date.now()), description:body.description });
+      setActivePrograms(next.filter(p=>p.status==="Активна").length);
+    } catch(error) { setProgramError(error instanceof Error?error.message:"Не вдалося зберегти програму."); }
+    finally { setProgramSaving(false); }
+  }
+  async function removeProgram(program:TrainingProgram) {
+    if (!window.confirm("Видалити програму «"+program.name+"»?")) return;
+    try {
+      if (userId && supabase) await programRequest("DELETE", { id:program.id });
+      const next=programs.filter(item=>item.id!==program.id);
+      setPrograms(next);
+      setActivePrograms(next.filter(item=>item.status==="Активна").length);
+    } catch(error) { setProgramError(error instanceof Error?error.message:"Не вдалося видалити програму."); }
+  }
 
   async function calendarRequest(method:string, body?:any) {
     if (!userId || !supabase) throw new Error("Увійди до облікового запису тренера.");
@@ -241,7 +298,14 @@ export default function App({ userId }: { userId?: string }) {
         {section==="Огляд"&&<><div className="stats">{[["Усього клієнтів",clients.length,"У твоїй базі"],["Тренувань за тиждень",userId?(calendarLoading?"…":trainingsThisWeek):"14",userId?"Поточний календарний тиждень":"+3 порівняно з минулим тижнем"],["Активні програми",userId?(activePrograms === -1 ? "…" : activePrograms ?? "—"):"9",userId?(activePrograms === -1 ? "Завантажуємо…" : activePrograms === null ? "Не вдалося завантажити" : "За аркушем «Програми»"):"У 3 людей незабаром оновлення"],["Заповненість даних",userId?`${completeness}%`:"86%",userId?"За ім’ям, метою та статусом клієнтів":"За активними картками"]].map(([l,v,n],i)=><div className="stat" key={l}><div className="stat-icon">{[<Users/>,<CalendarDays/>,<Activity/>,<TrendingUp/>][i]}</div><span>{l}</span><strong>{v}</strong><small>{n}</small></div>)}</div><div className="panel"><div className="panel-head"><div><h2>Клієнти</h2><p>Швидкий доступ до карток</p></div><button className="link" onClick={()=>setSection("Клієнти")}>Усі клієнти <ChevronRight size={15}/></button></div><ClientTable clients={clients.slice(0,4)}/></div><div className="panel"><h2>Найближчі заняття</h2><p>Твій розклад на сьогодні</p><div className="events">{userId?(calendarLoading?<span>Завантажуємо розклад…</span>:upcomingEvents.length?upcomingEvents.map(event=><span key={event.id}>{event.date}　{event.time}　{event.clientName||"Без клієнта"}　—　{event.title}</span>):<span>На найближчий час тренувань немає.</span>):<><span>10:00　Ольга Мельник　—　Мобільність і постава</span><span>13:30　Марія Бондар　—　Силове тренування</span><span>18:00　Анна Коваленко　—　Ноги та сідниці</span></>}</div></div></>}
         {section==="Клієнти"&&<div className="panel"><div className="toolbar"><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Пошук за ім’ям або метою..."/></div><span>{filtered.length} осіб</span></div><ClientTable clients={filtered}/>{!filtered.length&&<p>Нічого не знайдено. Спробуй змінити запит.</p>}</div>}
         {section==="Бібліотека вправ"&&<div className="cards">{exerciseList.map((e,i)=><div className="exercise" key={e[0]}><div className={"exercise-art art"+i}><Dumbbell size={30}/></div><b>{e[0]}</b><p>{e[1]}</p><small>{e[2]} · {e[3]}</small></div>)}</div>}
-        {section==="Програми"&&<div className="cards">{programList.map((p,i)=><div className="panel" key={p[0]}><small>ПРОГРАМА 0{i+1}</small><h2>{p[0]}</h2><p>{p[1]}</p><b>{p[2]}</b><p>{p[3]}</p></div>)}</div>}
+        {section==="Програми"&&<div className="programs-workspace">
+          <div className="panel panel-head"><div><h2>Твої тренувальні програми</h2><p>{userId?"Програми зберігаються у Google Sheets":"Демо-режим · зміни лише в поточній сесії"}</p></div><button className="primary" onClick={()=>openProgram()}><Plus size={16}/> Створити програму</button></div>
+          {programError&&<div className="inline-feedback error"><CircleAlert size={15}/>{programError}</div>}
+          {programLoading&&<div className="calendar-loading"><LoaderCircle className="spin"/> Завантажуємо програми…</div>}
+          <div className="cards">{(userId?programs:programs.length?programs:[]).map((program,i)=><div className="panel program-card" key={program.id}><div className="program-card-top"><small>ПРОГРАМА {String(i+1).padStart(2,"0")}</small><span className={program.status==="Активна"?"connected-pill":"pending-pill"}>{program.status}</span></div><h2>{program.name}</h2><p>{program.description||"Опис програми не додано."}</p><b>{clients.find(client=>String(client.id)===program.clientId)?.name||"Клієнт не призначений"}</b><p>{program.startDate||"Без дати початку"}{program.endDate?" — "+program.endDate:""}</p><div className="program-card-actions"><button className="secondary-action" onClick={()=>openProgram(program)}><Pencil size={14}/> Редагувати</button><button className="calendar-icon-button" onClick={()=>removeProgram(program)} aria-label="Видалити програму"><Trash2 size={15}/></button></div></div>)}</div>
+          {!programs.length&&!programLoading&&<div className="panel calendar-empty">Поки немає збережених програм. Створи першу програму, щоб вона з’явилася тут.</div>}
+        </div>}
+        {programModal&&<div className="backdrop" onClick={()=>setProgramModal(false)}><div className="modal event-modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setProgramModal(false)}><X/></button><h2>{editingProgram?"Редагувати програму":"Нова тренувальна програма"}</h2><p>Заповни основні параметри та признач клієнта.</p><label>Назва програми</label><input value={programForm.name} onChange={e=>setProgramForm(v=>({...v,name:e.target.value}))} placeholder="Наприклад, Сила та витривалість"/><label>Клієнт</label><select value={programForm.clientId} onChange={e=>setProgramForm(v=>({...v,clientId:e.target.value}))}><option value="">Без призначення</option>{clients.map(client=><option key={client.id} value={String(client.id)}>{client.name}</option>)}</select><label>Статус</label><select value={programForm.status} onChange={e=>setProgramForm(v=>({...v,status:e.target.value}))}><option>Активна</option><option>На паузі</option><option>Завершена</option></select><div className="event-fields"><div><label>Початок</label><input type="date" value={programForm.startDate} onChange={e=>setProgramForm(v=>({...v,startDate:e.target.value}))}/></div><div><label>Завершення</label><input type="date" value={programForm.endDate} onChange={e=>setProgramForm(v=>({...v,endDate:e.target.value}))}/></div></div><label>Опис та примітки</label><textarea value={programForm.description} onChange={e=>setProgramForm(v=>({...v,description:e.target.value}))} placeholder="Мета, частота тренувань, особливості програми..."/>{programError&&<div className="inline-feedback error">{programError}</div>}<button className="primary event-save" onClick={saveProgram} disabled={programSaving}>{programSaving?<LoaderCircle className="spin"/>:<CheckCircle2 size={16}/>} {programSaving?"Зберігаємо...":"Зберегти програму"}</button></div></div>}
         {section==="Результати"&&<div className="panel"><h2>Динаміка показників</h2><p>Приклад відстеження результатів клієнта</p><div className="chart">{[72.4,71.8,71.2,70.4,69.8,69.2].map((v,i)=><div key={i}><span>{v} кг</span><i style={{height:(v-60)*7}}/><small>{["Лип","Сер","Вер","Жов","Лис","Гру"][i]}</small></div>)}</div><small>Усі значення демонстраційні.</small></div>}
         {section==="Календар"&&<div className="panel calendar-panel">
           <div className="calendar-toolbar"><div><h2>{weekDates(calendarWeek)[0].toLocaleDateString("uk-UA",{month:"long",year:"numeric"})}</h2><p>{userId?"Розклад зберігається у Google Sheets":"Демо-календар · зміни лише в поточній сесії"}</p></div><div className="calendar-actions"><button className="calendar-icon-button" onClick={()=>setCalendarWeek(v=>v-1)} aria-label="Попередній тиждень"><ChevronLeft size={17}/></button><button className="calendar-today" onClick={()=>setCalendarWeek(0)}>Сьогодні</button><button className="calendar-icon-button" onClick={()=>setCalendarWeek(v=>v+1)} aria-label="Наступний тиждень"><ChevronRight size={17}/></button><button className="primary" onClick={()=>openNewEvent()}><Plus size={16}/> Додати тренування</button></div></div>
