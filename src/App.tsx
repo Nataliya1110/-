@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase";
-import { Activity, Users, CalendarDays, Dumbbell, ClipboardList, TrendingUp, FileSpreadsheet, BrainCircuit, Plus, Search, Menu, X, ChevronRight, ChevronLeft, Sparkles, ArrowUpRight, CheckCircle2, CircleAlert, ExternalLink, LoaderCircle, UserRound, Clock, Pencil, Trash2 } from "lucide-react";
+import { Activity, Users, CalendarDays, Dumbbell, ClipboardList, TrendingUp, FileSpreadsheet, BrainCircuit, Plus, Search, Menu, X, ChevronRight, ChevronLeft, Sparkles, ArrowUpRight, CheckCircle2, CircleAlert, ExternalLink, LoaderCircle, Clock, Pencil, Trash2 } from "lucide-react";
 
 type Section = "Огляд" | "Клієнти" | "Бібліотека вправ" | "Програми" | "Результати" | "Календар" | "Google Таблиці" | "ШІ-помічник";
 type Client = { id: string | number; name: string; goal: string; status: string; sessions: number; next: string };
@@ -33,8 +33,9 @@ export default function App({ userId }: { userId?: string }) {
   const [selectedMetricsClient,setSelectedMetricsClient] = useState("");
   const [templateState,setTemplateState] = useState<"idle"|"loading"|"ready"|"error">("idle");
   const [templateMessage,setTemplateMessage] = useState("");
-  const [showOAuthInfo,setShowOAuthInfo] = useState(false);
-  const [oauthRequested,setOauthRequested] = useState(false);
+  const [clientSheetState,setClientSheetState] = useState<"idle"|"loading"|"ready"|"error">("idle");
+  const [clientSheetMessage,setClientSheetMessage] = useState("");
+  const [clientSheetUrl,setClientSheetUrl] = useState("");
   const [calendarEvents,setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [calendarWeek,setCalendarWeek] = useState(0);
   const [calendarLoading,setCalendarLoading] = useState(false);
@@ -174,6 +175,28 @@ export default function App({ userId }: { userId?: string }) {
       setTemplateMessage(error instanceof Error ? error.message : "Помилка створення шаблону.");
     }
   }
+  async function createClientSheet(){
+    if (!userId || !supabase) { setClientSheetState("error"); setClientSheetMessage("Увійди до облікового запису тренера, щоб створити аркуш."); return; }
+    if (!selectedMetricsClient) return;
+    setClientSheetState("loading"); setClientSheetMessage(""); setClientSheetUrl("");
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error || !data.session?.access_token) throw new Error("Сесія завершилася. Увійди повторно.");
+      const response = await fetch("/api/sheets/client", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
+        body: JSON.stringify({ clientId: selectedMetricsClient }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Не вдалося створити аркуш клієнта.");
+      setClientSheetState("ready");
+      setClientSheetMessage(payload.created ? "Персональний аркуш створено у головній Google-таблиці." : "Аркуш цього клієнта вже існує.");
+      setClientSheetUrl(payload.url);
+    } catch (error) {
+      setClientSheetState("error");
+      setClientSheetMessage(error instanceof Error ? error.message : "Помилка підключення Google Sheets.");
+    }
+  }
   function send(){if(!prompt.trim())return;setMessages([...messages,prompt.trim(),"Демо-режим: після підключення бази даних я зможу використовувати реальні програми, вправи та показники обраного клієнта."]);setPrompt("");}
   const heading = section==="Огляд"?"Добрий вечір!":section;
   const todayLabel = new Intl.DateTimeFormat("uk-UA", { weekday: "long", day: "numeric", month: "long" }).format(new Date()).toLocaleUpperCase("uk-UA");
@@ -214,18 +237,19 @@ export default function App({ userId }: { userId?: string }) {
               <a className="sheet-link" href="https://docs.google.com/spreadsheets/d/1kDLvDEVQdOjhHT9iijwtrbT3NI84ypg7RsHIk84zhPM/edit" target="_blank" rel="noreferrer">Відкрити головну таблицю <ExternalLink size={13}/></a>
             </section>
             <section className="sheets-card">
-              <div className="sheets-card-top"><div className="sheets-card-icon green"><Users size={20}/></div><span className="pending-pill">Потрібне OAuth-підключення</span></div>
-              <h3>Індивідуальні таблиці</h3><p>Окремий Google Sheets для кожного клієнта: персональні вимірювання, дати та історія змін.</p>
+              <div className="sheets-card-top"><div className="sheets-card-icon green"><Users size={20}/></div><span className={clientSheetState==="ready"?"connected-pill":"pending-pill"}>{clientSheetState==="ready"?"Підключено":"Аркуш клієнта"}</span></div>
+              <h3>Персональні показники клієнта</h3><p>Створи окремий аркуш для кожного клієнта в уже підключеній головній таблиці. У ньому можна вести вагу, об’єми, силу, витривалість і нотатки.</p>
               <label className="client-select-label" htmlFor="metrics-client">Оберіть клієнта</label>
-              <select id="metrics-client" value={selectedMetricsClient} onChange={e=>setSelectedMetricsClient(e.target.value)}><option value="">Оберіть зі списку клієнтів</option>{clients.map(client=><option key={client.id} value={String(client.id)}>{client.name}</option>)}</select>
-              <button className="secondary-action" onClick={()=>setShowOAuthInfo(true)} disabled={!selectedMetricsClient}><FileSpreadsheet size={16}/> Підключити таблицю клієнта</button>
+              <select id="metrics-client" value={selectedMetricsClient} onChange={e=>{setSelectedMetricsClient(e.target.value);setClientSheetState("idle");setClientSheetMessage("");setClientSheetUrl("");}}><option value="">Оберіть зі списку клієнтів</option>{clients.map(client=><option key={client.id} value={String(client.id)}>{client.name}</option>)}</select>
+              <button className="secondary-action" onClick={createClientSheet} disabled={!selectedMetricsClient||clientSheetState==="loading"}>{clientSheetState==="loading"?<LoaderCircle className="spin" size={16}/>:<FileSpreadsheet size={16}/>} {clientSheetState==="loading"?"Створюємо аркуш...":"Створити аркуш клієнта"}</button>
               {!selectedMetricsClient&&<small className="field-hint">Спочатку обери клієнта зі списку вище.</small>}
-              {oauthRequested&&<div className="inline-feedback success"><CheckCircle2 size={15}/><span>OAuth ще потрібно налаштувати для роботи з Google Drive.</span></div>}
+              {clientSheetMessage&&<div className={clientSheetState==="error"?"inline-feedback error":"inline-feedback success"}>{clientSheetState==="error"?<CircleAlert size={15}/>:<CheckCircle2 size={15}/>}<span>{clientSheetMessage}</span></div>}
+              {clientSheetUrl&&<a className="sheet-link" href={clientSheetUrl} target="_blank" rel="noreferrer">Відкрити аркуш клієнта <ExternalLink size={13}/></a>}
             </section>
           </div>
-          <div className="sheets-security"><CircleAlert size={17}/><div><b>Безпечне підключення Google</b><p>Створення загального шаблону працює через налаштований сервісний доступ. Для персональних таблиць потрібен Google OAuth — він надасть дозвіл працювати з файлами у твоєму Google-акаунті. Самостійне OAuth-підключення ще не налаштоване.</p></div></div>
+          <div className="sheets-security"><CheckCircle2 size={17}/><div><b>Підключення активне</b><p>FitCoach Studio використовує захищений сервісний доступ до головної Google-таблиці. Клієнтські аркуші створюються всередині неї — окремий OAuth-доступ до Google Drive для цього не потрібен.</p></div></div>
         </div>}
-        {showOAuthInfo&&<div className="backdrop" onClick={()=>setShowOAuthInfo(false)}><div className="modal oauth-modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setShowOAuthInfo(false)}><X/></button><div className="oauth-modal-icon"><UserRound/></div><h2>Підключення Google-акаунта</h2><p>Щоб створювати окремі таблиці у твоєму Google Drive, потрібно один раз налаштувати OAuth-доступ.</p><ul><li>Google OAuth Client ID</li><li>Google OAuth Client Secret</li><li>Redirect URI для FitCoach Studio</li><li>Дозволи на створення та редагування Google Sheets</li></ul><p className="oauth-note">Це ще не активовано в налаштуваннях проєкту. Вікно не запитує пароль Google і поки не змінює твій Drive.</p><button className="primary" onClick={()=>{setOauthRequested(true);setShowOAuthInfo(false)}}>Зрозуміло</button></div></div>}
+
         {section==="ШІ-помічник"&&<div className="panel chat"><div className="chat-title"><Sparkles/><div><b>FitCoach AI</b><small>Демонстраційний режим</small></div></div><div className="messages">{messages.map((m,i)=><p className={i%2?"user":""} key={i}>{m}</p>)}</div><div className="chat-input"><input value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="Наприклад: склади програму на тиждень..."/><button className="primary" onClick={send}><ArrowUpRight/></button></div><small>ШІ не встановлює діагнози. Перевіряй рекомендації перед призначенням.</small></div>}
       </div>
     </main>
