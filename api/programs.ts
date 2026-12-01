@@ -42,22 +42,61 @@ async function getSheet() {
 }
 
 export default async function handler(req: any, res: any) {
-  if (req.method !== "GET") {
-    res.setHeader("Allow", "GET");
-    return json(res, 405, { error: "Метод не підтримується." });
-  }
   const user = await authenticate(req);
   if (!user) return json(res, 401, { error: "Потрібно увійти до FitCoach Studio." });
   try {
     const { sheets, spreadsheetId } = await getSheet();
     const result = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:H` });
-    const programs = (result.data.values ?? [])
-      .filter((row) => row[1] === user.id)
-      .map((row) => ({ id: String(row[0] ?? ""), name: String(row[2] ?? ""), status: String(row[3] ?? ""), clientId: String(row[4] ?? ""), startDate: String(row[5] ?? ""), endDate: String(row[6] ?? "") }));
-    const activeCount = programs.filter((program) => program.status.trim().toLocaleLowerCase("uk-UA") === "активна").length;
-    return json(res, 200, { programs, activeCount });
+    const rows: string[][] = (result.data.values ?? []).map((row: any[]) => row.map(value => String(value ?? "")));
+    const owned = rows.map((row, index) => ({ row, rowNumber: index + 2 }))
+      .filter(item => item.row[1] === user.id);
+
+    const toProgram = (row: string[]) => ({
+      id: String(row[0] ?? ""), name: String(row[2] ?? ""), status: String(row[3] ?? ""),
+      clientId: String(row[4] ?? ""), startDate: String(row[5] ?? ""), endDate: String(row[6] ?? ""),
+      description: String(row[8] ?? "")
+    });
+
+    if (req.method === "GET") {
+      const programs = owned.map(item => toProgram(item.row));
+      const activeCount = programs.filter(program => program.status.trim().toLocaleLowerCase("uk-UA") === "активна").length;
+      return json(res, 200, { programs, activeCount });
+    }
+
+    if (req.method === "POST") {
+      const body = req.body ?? {};
+      const name = String(body.name ?? "").trim();
+      if (!name) return json(res, 400, { error: "Вкажи назву програми." });
+      const id = `prg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const row = [id, user.id, name, String(body.status || "Активна"), String(body.clientId || ""),
+        String(body.startDate || ""), String(body.endDate || ""), new Date().toISOString(), String(body.description || "")];
+      await sheets.spreadsheets.values.append({ spreadsheetId, range: `${TAB_NAME}!A:I`, valueInputOption: "USER_ENTERED", insertDataOption: "INSERT_ROWS", requestBody: { values: [row] } });
+      return json(res, 201, { program: toProgram(row) });
+    }
+
+    if (req.method === "PUT" || req.method === "DELETE") {
+      const id = String(req.body?.id ?? "");
+      const found = owned.find(item => item.row[0] === id);
+      if (!found) return json(res, 404, { error: "Програму не знайдено." });
+      if (req.method === "DELETE") {
+        await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ deleteDimension: { range: { sheetId: (await sheets.spreadsheets.get({ spreadsheetId })).data.sheets?.find(sheet => sheet.properties?.title === TAB_NAME)?.properties?.sheetId, dimension: "ROWS", startIndex: found.rowNumber - 1, endIndex: found.rowNumber } } }] } });
+        return json(res, 200, { deleted: true });
+      }
+      const body = req.body ?? {};
+      const name = String(body.name ?? found.row[2] ?? "").trim();
+      if (!name) return json(res, 400, { error: "Вкажи назву програми." });
+      const row = [id, user.id, name, String(body.status ?? found.row[3] ?? "Активна"),
+        String(body.clientId ?? found.row[4] ?? ""), String(body.startDate ?? found.row[5] ?? ""),
+        String(body.endDate ?? found.row[6] ?? ""), found.row[7] || new Date().toISOString(),
+        String(body.description ?? found.row[8] ?? "")];
+      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A${found.rowNumber}:I${found.rowNumber}`, valueInputOption: "USER_ENTERED", requestBody: { values: [row] } });
+      return json(res, 200, { program: toProgram(row) });
+    }
+
+    res.setHeader("Allow", "GET, POST, PUT, DELETE");
+    return json(res, 405, { error: "Метод не підтримується." });
   } catch (error) {
     console.error("FitCoach programs API error:", error instanceof Error ? error.message : "Unknown error");
-    return json(res, 500, { error: "Не вдалося завантажити програми з Google Sheets." });
+    return json(res, 500, { error: "Не вдалося виконати операцію з програмами в Google Sheets." });
   }
 }
