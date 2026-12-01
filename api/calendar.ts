@@ -65,7 +65,7 @@ export default async function handler(req: any, res: any) {
       if (!title || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !/^\\d{2}:\\d{2}$/.test(time)) return json(res, 400, { error: "Вкажи назву, дату та час тренування." });
       const id = globalThis.crypto.randomUUID();
       const row = [id, user.id, String(body.clientId ?? ""), String(body.clientName ?? ""), title, date, time, Math.max(15, Math.min(240, Number(body.duration ?? 60))), "Заплановано", String(body.notes ?? ""), new Date().toISOString()];
-      await sheets.spreadsheets.values.append({ spreadsheetId, range: `${TAB_NAME}!A:K`, valueInputOption: "USER_ENTERED", insertDataOption: "INSERT_ROWS", requestBody: { values: [row] } });
+      await sheets.spreadsheets.values.append({ spreadsheetId, range: `${TAB_NAME}!A:K`, valueInputOption: "RAW", insertDataOption: "INSERT_ROWS", requestBody: { values: [row] } });
       return json(res, 201, { event: toEvent(row) });
     }
     const id = String(body.id ?? "");
@@ -73,7 +73,10 @@ export default async function handler(req: any, res: any) {
     if (index < 0) return json(res, 404, { error: "Тренування не знайдено." });
     const rowNumber = index + 2;
     if (req.method === "DELETE") {
-      await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ deleteDimension: { range: { sheetId: (await sheets.spreadsheets.get({ spreadsheetId })).data.sheets?.find((s) => s.properties?.title === TAB_NAME)?.properties?.sheetId, dimension: "ROWS", startIndex: rowNumber - 1, endIndex: rowNumber } } }] } });
+      const sheetMetadata = await sheets.spreadsheets.get({ spreadsheetId });
+      const sheetId = sheetMetadata.data.sheets?.find((s) => s.properties?.title === TAB_NAME)?.properties?.sheetId;
+      if (sheetId === undefined) throw new Error("Аркуш календаря не знайдено.");
+      await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: rowNumber - 1, endIndex: rowNumber } } }] } });
       return json(res, 200, { deleted: true });
     }
     const old = rows[index];
