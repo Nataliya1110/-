@@ -35,7 +35,7 @@ async function getSheet() {
     await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ addSheet: { properties: { title: TAB_NAME, gridProperties: { frozenRowCount: 1 } } } }] } });
     await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:J1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
   } else {
-    const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:I1` });
+    const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:J1` });
     if (!header.data.values?.[0]?.length) {
       await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:I1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
     } else if (header.data.values[0].length < HEADERS.length) {
@@ -75,7 +75,7 @@ export default async function handler(req: any, res: any) {
       const id = `prg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const row = [id, user.id, name, String(body.status || "Активна"), String(body.clientId || ""),
         String(body.startDate || ""), String(body.endDate || ""), new Date().toISOString(), String(body.description || ""), JSON.stringify(Array.isArray(body.exercises) ? body.exercises : [])];
-      await sheets.spreadsheets.values.append({ spreadsheetId, range: `${TAB_NAME}!A:I`, valueInputOption: "USER_ENTERED", insertDataOption: "INSERT_ROWS", requestBody: { values: [row] } });
+      await sheets.spreadsheets.values.append({ spreadsheetId, range: `${TAB_NAME}!A:J`, valueInputOption: "USER_ENTERED", insertDataOption: "INSERT_ROWS", requestBody: { values: [row] } });
       return json(res, 201, { program: toProgram(row) });
     }
 
