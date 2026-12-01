@@ -62,7 +62,7 @@ export default async function handler(req: any, res: any) {
       const title = String(body.title ?? "").trim();
       const date = String(body.date ?? "");
       const time = String(body.time ?? "");
-      if (!title || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !/^\\d{2}:\\d{2}$/.test(time)) return json(res, 400, { error: "Вкажи назву, дату та час тренування." });
+      if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return json(res, 400, { error: "Вкажи назву, дату та час тренування." });
       const id = globalThis.crypto.randomUUID();
       const row = [id, user.id, String(body.clientId ?? ""), String(body.clientName ?? ""), title, date, time, Math.max(15, Math.min(240, Number(body.duration ?? 60))), "Заплановано", String(body.notes ?? ""), new Date().toISOString()];
       await sheets.spreadsheets.values.append({ spreadsheetId, range: `${TAB_NAME}!A:K`, valueInputOption: "RAW", insertDataOption: "INSERT_ROWS", requestBody: { values: [row] } });
