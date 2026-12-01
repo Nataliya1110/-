@@ -33,25 +33,50 @@ export default function App({ userId }: { userId?: string }) {
   useEffect(() => {
     if (!userId || !supabase) return;
     let active = true;
-    supabase.from("clients").select("id,full_name,goal,status,created_at").order("created_at", { ascending: false })
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (error) { console.error("Supabase clients:", error.message); return; }
-        setClients((data ?? []).map((row: any) => ({
-          id: row.id, name: row.full_name, goal: row.goal || "Мету не вказано",
-          status: row.status === "active" ? "Активна" : row.status === "paused" ? "Пауза" : "Архів",
-          sessions: 0, next: "Не заплановано"
+    async function loadClients() {
+      try {
+        const { data: sessionData, error: sessionError } = await supabase!.auth.getSession();
+        if (sessionError || !sessionData.session?.access_token) throw new Error("Сесія завершилася. Увійди повторно.");
+        const response = await fetch("/api/clients", {
+          headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Не вдалося завантажити підопічних.");
+        if (active) setClients((payload.clients ?? []).map((row: any) => ({
+          id: row.id, name: row.name, goal: row.goal || "Мету не вказано",
+          status: row.status || "Активна", sessions: Number(row.sessions ?? 0),
+          next: row.next || "Не заплановано",
         })));
-      });
+      } catch (error) {
+        if (active) window.alert(error instanceof Error ? error.message : "Помилка завантаження підопічних.");
+      }
+    }
+    void loadClients();
     return () => { active = false; };
   }, [userId]);
   async function addClient(){
     const name = newName.trim();
     if (!name) return;
     if (userId && supabase) {
-      const { data, error } = await supabase.from("clients").insert({ trainer_id: userId, full_name: name, goal: null }).select("id,full_name,goal,status").single();
-      if (error) { window.alert("Не вдалося зберегти підопічного: " + error.message); return; }
-      if (data) setClients(current => [{ id: data.id, name: data.full_name, goal: data.goal || "Мету не вказано", status: "Активна", sessions: 0, next: "Не заплановано" }, ...current]);
+      try {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !sessionData.session?.access_token) throw new Error("Сесія завершилася. Увійди повторно.");
+        const response = await fetch("/api/clients", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${sessionData.session.access_token}`,
+          },
+          body: JSON.stringify({ name }),
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Не вдалося зберегти підопічного.");
+        const row = payload.client;
+        setClients(current => [{ id: row.id, name: row.name, goal: row.goal, status: row.status, sessions: row.sessions, next: row.next }, ...current]);
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : "Помилка збереження підопічного.");
+        return;
+      }
     } else {
       setClients(current => [...current,{id:Date.now(),name,goal:"Мету не вказано",status:"Новий",sessions:0,next:"Не заплановано"}]);
     }
@@ -68,7 +93,7 @@ export default function App({ userId }: { userId?: string }) {
       <div className="sidebar-help"><b>Потрібна допомога?</b><p>Підказки щодо роботи із системою</p><button onClick={()=>setSection("ШІ-помічник")}>Запитати помічника <ChevronRight size={14}/></button></div>
       <div className="trainer"><div className="avatar">Т</div><div><b>Тренер</b><small>Адміністратор</small></div></div>
     </aside>
-    <main><header><button className="mobile-menu" onClick={()=>setMobile(true)}><Menu/></button><span>FitCoach Studio　›　<b>{section}</b></span><small>● {userId ? "Синхронізація з Supabase" : "Демо-режим · дані локальні"}</small></header>
+    <main><header><button className="mobile-menu" onClick={()=>setMobile(true)}><Menu/></button><span>FitCoach Studio　›　<b>{section}</b></span><small>● {userId ? "Синхронізація з Google Sheets" : "Демо-режим · дані локальні"}</small></header>
       <div className="content">
         <div className="page-title"><div><small>{section==="Огляд"?todayLabel:"РОБОЧИЙ ПРОСТІР ТРЕНЕРА"}</small><h1>{heading}</h1><p>{section==="Огляд"?"Ось що сьогодні відбувається у твоїй тренувальній студії.":descriptions[section]}</p></div>{(section==="Огляд"||section==="Підопічні")&&<button className="primary" onClick={()=>setShowForm(true)}><Plus size={17}/> Додати підопічного</button>}</div>
         {section==="Огляд"&&<><div className="stats">{[["Усього підопічних",clients.length,"У твоїй базі"],["Тренувань за тиждень",userId?"—":"14",userId?"Календар ще не підключено": "+3 порівняно з минулим тижнем"],["Активні програми",userId?"—":"9",userId?"Програми ще не підключено":"У 3 людей незабаром оновлення"],["Заповненість даних",userId?"—":"86%",userId?"Показник ще не розраховується":"За активними картками"]].map(([l,v,n],i)=><div className="stat" key={l}><div className="stat-icon">{[<Users/>,<CalendarDays/>,<Activity/>,<TrendingUp/>][i]}</div><span>{l}</span><strong>{v}</strong><small>{n}</small></div>)}</div><div className="panel"><div className="panel-head"><div><h2>Підопічні</h2><p>Швидкий доступ до карток</p></div><button className="link" onClick={()=>setSection("Підопічні")}>Усі підопічні <ChevronRight size={15}/></button></div><ClientTable clients={clients.slice(0,4)}/></div><div className="panel"><h2>Найближчі заняття</h2><p>Твій розклад на сьогодні</p><div className="events">{userId?<span>Календар тренувань ще не підключений до бази даних.</span>:<><span>10:00　Ольга Мельник　—　Мобільність і постава</span><span>13:30　Марія Бондар　—　Силове тренування</span><span>18:00　Анна Коваленко　—　Ноги та сідниці</span></>}</div></div></>}
