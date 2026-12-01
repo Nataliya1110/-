@@ -233,3 +233,20 @@ td b{font-weight:700;color:#34374b}
 @media(prefers-reduced-motion:reduce){
   .daily-slogan,.daily-slogan:before,.slogan-icon svg{animation:none}
 }
+
+
+/* Персональна бібліотека вправ */
+.exercise-library{display:grid;gap:15px}
+.exercise-library-head{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0}
+.exercise-library-head h2{font:800 17px Manrope;margin:0 0 6px}
+.exercise-library-head p{font-size:11px;line-height:1.6;color:#8d92a0;margin:0}
+.exercise-section-title{display:flex;align-items:center;justify-content:space-between;color:#777d91;margin:5px 2px 0}
+.exercise-section-title b{font-size:10px;letter-spacing:1px}
+.exercise-section-title span{font-size:10px;color:#9a9eaa}
+.custom-exercise{display:flex;flex-direction:column;align-items:stretch;min-width:0}
+.custom-exercise .exercise-art{flex-shrink:0}
+.custom-exercise>p{line-height:1.5;margin:7px 0 3px}
+.custom-exercise .exercise-description{color:#777d91;background:#faf9ff;border-radius:8px;padding:9px;margin-top:10px;white-space:pre-wrap}
+.exercise-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:12px}
+.exercise-modal{max-height:90vh;overflow:auto}
+@media(max-width:600px){.exercise-library-head{align-items:flex-start;flex-direction:column}.exercise-library-head .primary{width:100%;justify-content:center}.custom-exercise .exercise-art{height:85px}}
