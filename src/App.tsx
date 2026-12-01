@@ -5,7 +5,8 @@ import { Activity, Users, CalendarDays, Dumbbell, ClipboardList, TrendingUp, Fil
 type Section = "Огляд" | "Клієнти" | "Бібліотека вправ" | "Програми" | "Результати" | "Календар" | "Google Таблиці" | "ШІ-помічник";
 type Client = { id: string | number; name: string; goal: string; status: string; sessions: number; next: string };
 type CalendarEvent = { id: string; clientId: string; clientName: string; title: string; date: string; time: string; duration: number; status: string; notes: string };
-type TrainingProgram = { id: string; name: string; status: string; clientId: string; startDate: string; endDate: string; description: string };
+type ProgramExercise = { exerciseId: string; name: string; muscleGroup: string; sets: string; reps: string; rest: string };
+type TrainingProgram = { id: string; name: string; status: string; clientId: string; startDate: string; endDate: string; description: string; exercises: ProgramExercise[] };
 type Exercise = { id: string; name: string; muscleGroup: string; level: string; equipment: string; description: string };
 const initialClients: Client[] = [
   { id: 1, name: "Анна Коваленко", goal: "Сила та тонус", status: "Активна", sessions: 18, next: "Сьогодні, 18:00" },
@@ -52,7 +53,8 @@ export default function App({ userId }: { userId?: string }) {
   const [programModal,setProgramModal] = useState(false);
   const [editingProgram,setEditingProgram] = useState<TrainingProgram|null>(null);
   const [programSaving,setProgramSaving] = useState(false);
-  const [programForm,setProgramForm] = useState({name:"",clientId:"",status:"Активна",startDate:localDate(new Date()),endDate:"",description:""});
+  const [programForm,setProgramForm] = useState({name:"",clientId:"",status:"Активна",startDate:localDate(new Date()),endDate:"",description:"",exercises:[] as ProgramExercise[]});
+  const [selectedProgramExercise,setSelectedProgramExercise] = useState("");
   const [calendarWeek,setCalendarWeek] = useState(0);
   const [calendarLoading,setCalendarLoading] = useState(false);
   const [calendarError,setCalendarError] = useState("");
@@ -108,7 +110,7 @@ export default function App({ userId }: { userId?: string }) {
   }, [section,userId]);
 
   useEffect(() => {
-    if (section !== "Бібліотека вправ" || !userId || !supabase) return;
+    if ((section !== "Бібліотека вправ" && section !== "Програми") || !userId || !supabase) return;
     let active = true;
     setExerciseLoading(true);
     setExerciseError("");
@@ -207,9 +209,27 @@ export default function App({ userId }: { userId?: string }) {
   }
   function openProgram(program?:TrainingProgram) {
     setEditingProgram(program ?? null);
-    setProgramForm(program ? { name:program.name, clientId:program.clientId, status:program.status, startDate:program.startDate, endDate:program.endDate, description:program.description } : { name:"", clientId:"", status:"Активна", startDate:localDate(new Date()), endDate:"", description:"" });
+    setProgramForm(program ? { name:program.name, clientId:program.clientId, status:program.status, startDate:program.startDate, endDate:program.endDate, description:program.description, exercises:program.exercises ?? [] } : { name:"", clientId:"", status:"Активна", startDate:localDate(new Date()), endDate:"", description:"", exercises:[] });
     setProgramError("");
+    setSelectedProgramExercise("");
     setProgramModal(true);
+  }
+  function addExerciseToProgram() {
+    const exercise = customExercises.find(item => item.id === selectedProgramExercise);
+    if (!exercise) return;
+    if (programForm.exercises.some(item => item.exerciseId === exercise.id)) {
+      setProgramError("Ця вправа вже є у програмі.");
+      return;
+    }
+    setProgramForm(current => ({ ...current, exercises: [...current.exercises, {
+      exerciseId: exercise.id, name: exercise.name, muscleGroup: exercise.muscleGroup,
+      sets: "3", reps: "12", rest: "60"
+    }] }));
+    setSelectedProgramExercise("");
+    setProgramError("");
+  }
+  function updateProgramExercise(exerciseId:string, field:"sets"|"reps"|"rest", value:string) {
+    setProgramForm(current => ({ ...current, exercises: current.exercises.map(item => item.exerciseId === exerciseId ? { ...item, [field]:value } : item) }));
   }
   async function saveProgram() {
     if (!programForm.name.trim()) { setProgramError("Вкажи назву програми."); return; }
@@ -221,7 +241,7 @@ export default function App({ userId }: { userId?: string }) {
         const payload = await programRequest(editingProgram ? "PUT" : "POST", body);
         saved = payload.program;
       } else {
-        saved = { ...body, id:editingProgram?.id ?? String(Date.now()), description:programForm.description };
+        saved = { ...body, id:editingProgram?.id ?? String(Date.now()), description:programForm.description, exercises:programForm.exercises };
       }
       const next = editingProgram ? programs.map(p => p.id===saved.id?saved:p) : [saved,...programs];
       setPrograms(next);
@@ -496,10 +516,15 @@ export default function App({ userId }: { userId?: string }) {
           <div className="panel panel-head"><div><h2>Твої тренувальні програми</h2><p>{userId?"Програми зберігаються у Google Sheets":"Демо-режим · зміни лише в поточній сесії"}</p></div><button className="primary" onClick={()=>openProgram()}><Plus size={16}/> Створити програму</button></div>
           {programError&&<div className="inline-feedback error"><CircleAlert size={15}/>{programError}</div>}
           {programLoading&&<div className="calendar-loading"><LoaderCircle className="spin"/> Завантажуємо програми…</div>}
-          <div className="cards">{(userId?programs:programs.length?programs:[]).map((program,i)=><div className="panel program-card" key={program.id}><div className="program-card-top"><small>ПРОГРАМА {String(i+1).padStart(2,"0")}</small><span className={program.status==="Активна"?"connected-pill":"pending-pill"}>{program.status}</span></div><h2>{program.name}</h2><p>{program.description||"Опис програми не додано."}</p><small>{program.clientId ? "Клієнта призначено" : "Без призначення клієнта"}</small><p>{program.startDate||"Без дати початку"}{program.endDate?" — "+program.endDate:""}</p><div className="program-card-actions"><button className="secondary-action" onClick={()=>openProgram(program)}><Pencil size={14}/> Редагувати</button><button className="calendar-icon-button" onClick={()=>removeProgram(program)} aria-label="Видалити програму"><Trash2 size={15}/></button></div></div>)}</div>
+          <div className="cards">{(userId?programs:programs.length?programs:[]).map((program,i)=><div className="panel program-card" key={program.id}><div className="program-card-top"><small>ПРОГРАМА {String(i+1).padStart(2,"0")}</small><span className={program.status==="Активна"?"connected-pill":"pending-pill"}>{program.status}</span></div><h2>{program.name}</h2><p>{program.description||"Опис програми не додано."}</p><div className="program-exercise-summary"><b>{program.exercises?.length ?? 0} вправ</b>{(program.exercises ?? []).slice(0,3).map(item=><span key={item.exerciseId}>{item.name}</span>)}</div><small>{program.clientId ? "Клієнта призначено" : "Без призначення клієнта"}</small><p>{program.startDate||"Без дати початку"}{program.endDate?" — "+program.endDate:""}</p><div className="program-card-actions"><button className="secondary-action" onClick={()=>openProgram(program)}><Pencil size={14}/> Редагувати</button><button className="calendar-icon-button" onClick={()=>removeProgram(program)} aria-label="Видалити програму"><Trash2 size={15}/></button></div></div>)}</div>
           {!programs.length&&!programLoading&&<div className="panel calendar-empty">Поки немає збережених програм. Створи першу програму, щоб вона з’явилася тут.</div>}
         </div>}
-        {programModal&&<div className="backdrop" onClick={()=>setProgramModal(false)}><div className="modal event-modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setProgramModal(false)}><X/></button><h2>{editingProgram?"Редагувати програму":"Нова тренувальна програма"}</h2><p>Заповни основні параметри та признач клієнта.</p><label>Назва програми</label><input value={programForm.name} onChange={e=>setProgramForm(v=>({...v,name:e.target.value}))} placeholder="Наприклад, Сила та витривалість"/><label>Клієнт</label><select value={programForm.clientId} onChange={e=>setProgramForm(v=>({...v,clientId:e.target.value}))}><option value="">Без призначення</option>{clients.map(client=><option key={client.id} value={String(client.id)}>{client.name}</option>)}</select><label>Статус</label><select value={programForm.status} onChange={e=>setProgramForm(v=>({...v,status:e.target.value}))}><option>Активна</option><option>На паузі</option><option>Завершена</option></select><div className="event-fields"><div><label>Початок</label><input type="date" value={programForm.startDate} onChange={e=>setProgramForm(v=>({...v,startDate:e.target.value}))}/></div><div><label>Завершення</label><input type="date" value={programForm.endDate} onChange={e=>setProgramForm(v=>({...v,endDate:e.target.value}))}/></div></div><label>Опис та примітки</label><textarea value={programForm.description} onChange={e=>setProgramForm(v=>({...v,description:e.target.value}))} placeholder="Мета, частота тренувань, особливості програми..."/>{programError&&<div className="inline-feedback error">{programError}</div>}<button className="primary event-save" onClick={saveProgram} disabled={programSaving}>{programSaving?<LoaderCircle className="spin"/>:<CheckCircle2 size={16}/>} {programSaving?"Зберігаємо...":"Зберегти програму"}</button></div></div>}
+        {programModal&&<div className="backdrop" onClick={()=>setProgramModal(false)}><div className="modal event-modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setProgramModal(false)}><X/></button><h2>{editingProgram?"Редагувати програму":"Нова тренувальна програма"}</h2><p>Заповни основні параметри та признач клієнта.</p><label>Назва програми</label><input value={programForm.name} onChange={e=>setProgramForm(v=>({...v,name:e.target.value}))} placeholder="Наприклад, Сила та витривалість"/><label>Клієнт</label><select value={programForm.clientId} onChange={e=>setProgramForm(v=>({...v,clientId:e.target.value}))}><option value="">Без призначення</option>{clients.map(client=><option key={client.id} value={String(client.id)}>{client.name}</option>)}</select><label>Статус</label><select value={programForm.status} onChange={e=>setProgramForm(v=>({...v,status:e.target.value}))}><option>Активна</option><option>На паузі</option><option>Завершена</option></select><div className="event-fields"><div><label>Початок</label><input type="date" value={programForm.startDate} onChange={e=>setProgramForm(v=>({...v,startDate:e.target.value}))}/></div><div><label>Завершення</label><input type="date" value={programForm.endDate} onChange={e=>setProgramForm(v=>({...v,endDate:e.target.value}))}/></div></div><div className="program-exercise-builder">
+          <div className="program-exercise-heading"><div><h3>Вправи програми</h3><p>Додавай вправи з власної бібліотеки та налаштовуй навантаження.</p></div><span>{programForm.exercises.length}</span></div>
+          <div className="program-exercise-add"><select value={selectedProgramExercise} onChange={e=>setSelectedProgramExercise(e.target.value)}><option value="">Обери вправу з бібліотеки</option>{customExercises.map(exercise=><option key={exercise.id} value={exercise.id}>{exercise.name}{exercise.muscleGroup?" · "+exercise.muscleGroup:""}</option>)}</select><button type="button" className="secondary-action" onClick={addExerciseToProgram} disabled={!selectedProgramExercise}><Plus size={15}/> Додати</button></div>
+          {!customExercises.length&&<p className="program-exercise-empty">Бібліотека поки порожня. Спочатку додай вправи в розділі «Бібліотека вправ».</p>}
+          {programForm.exercises.map((item,index)=><div className="program-exercise-row" key={item.exerciseId}><div className="program-exercise-name"><b>{index+1}. {item.name}</b><small>{item.muscleGroup||"Групу м’язів не вказано"}</small><button type="button" className="program-exercise-remove" onClick={()=>setProgramForm(current=>({...current,exercises:current.exercises.filter(ex=>ex.exerciseId!==item.exerciseId)}))}>Видалити</button></div><label>Підходи<input type="number" min="1" max="20" value={item.sets} onChange={e=>updateProgramExercise(item.exerciseId,"sets",e.target.value)}/></label><label>Повторення<input value={item.reps} onChange={e=>updateProgramExercise(item.exerciseId,"reps",e.target.value)} placeholder="12 або 30 с"/></label><label>Відпочинок, с<input type="number" min="0" max="600" value={item.rest} onChange={e=>updateProgramExercise(item.exerciseId,"rest",e.target.value)}/></label></div>)}
+        </div><label>Опис та примітки</label><textarea value={programForm.description} onChange={e=>setProgramForm(v=>({...v,description:e.target.value}))} placeholder="Мета, частота тренувань, особливості програми..."/>{programError&&<div className="inline-feedback error">{programError}</div>}<button className="primary event-save" onClick={saveProgram} disabled={programSaving}>{programSaving?<LoaderCircle className="spin"/>:<CheckCircle2 size={16}/>} {programSaving?"Зберігаємо...":"Зберегти програму"}</button></div></div>}
         {section==="Результати"&&<div className="panel"><h2>Динаміка показників</h2><p>Приклад відстеження результатів клієнта</p><div className="chart">{[72.4,71.8,71.2,70.4,69.8,69.2].map((v,i)=><div key={i}><span>{v} кг</span><i style={{height:(v-60)*7}}/><small>{["Лип","Сер","Вер","Жов","Лис","Гру"][i]}</small></div>)}</div><small>Усі значення демонстраційні.</small></div>}
         {section==="Календар"&&<div className="panel calendar-panel">
           <div className="calendar-toolbar"><div><h2>{weekDates(calendarWeek)[0].toLocaleDateString("uk-UA",{month:"long",year:"numeric"})}</h2><p>{userId?"Розклад зберігається у Google Sheets":"Демо-календар · зміни лише в поточній сесії"}</p></div><div className="calendar-actions"><button className="calendar-icon-button" onClick={()=>setCalendarWeek(v=>v-1)} aria-label="Попередній тиждень"><ChevronLeft size={17}/></button><button className="calendar-today" onClick={()=>setCalendarWeek(0)}>Сьогодні</button><button className="calendar-icon-button" onClick={()=>setCalendarWeek(v=>v+1)} aria-label="Наступний тиждень"><ChevronRight size={17}/></button><button className="primary" onClick={()=>openNewEvent()}><Plus size={16}/> Додати тренування</button></div></div>
