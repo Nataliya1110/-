@@ -308,8 +308,18 @@ export default function App({ userId }: { userId?: string }) {
   const trainingsThisWeek = calendarEvents.filter(event => event.date >= weekStart && event.date <= weekEnd && event.status !== "Скасовано").length;
   const completeness = clients.length ? Math.round(clients.reduce((total, client) => total + [Boolean(client.name.trim()), Boolean(client.goal.trim() && client.goal !== "Мету не вказано"), Boolean(client.status.trim())].filter(Boolean).length, 0) / (clients.length * 3) * 100) : 0;
   const upcomingEvents = calendarEvents.filter(event => event.date >= localDate(new Date()) && event.status !== "Скасовано").sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time)).slice(0,3);
-  const currentHour = new Date().getHours();
-  const greeting = currentHour < 5 ? "Доброї ночі!" : currentHour < 12 ? "Доброго ранку!" : currentHour < 18 ? "Добрий день!" : "Добрий вечір!";
+  const now = new Date();
+  const currentHour = now.getHours();
+  const greetingOptions = currentHour < 5
+    ? ["Доброї ночі, тренере! Навіть зірки знають: ви — топ ⭐", "Нічний режим увімкнено. А ваша мотивація — ні 😎", "Доброї ночі, легендо! Відпочинок теж частина прогресу."]
+    : currentHour < 12
+      ? ["Доброго ранку, найкращий тренере! Кава вже нервує ☕", "Прокидайся, зірко фітнесу! Світ сам себе не прокачає 💪", "Доброго ранку, босе! Сьогодні відмовки не пройдуть 😏", "Ранок добрий, тренере. А хто сьогодні зробить цей день легендарним?"]
+      : currentHour < 18
+        ? ["Добрий день, тренере №1! М'язи вже чекають на ваші рішення 💪", "Вітаю, головний по мотивації! Підопічні в надійних руках 😎", "Добрий день, фітнес-легендо! Менше магії — більше повторень 😉", "На зв'язку найкращий тренер! Час перетворювати плани на результат."]
+        : ["Добрий вечір, легендо! Ще трохи — і можна пишатися собою 🌙", "Вечір добрий, тренере! Сьогодні ви знову були сильнішими за диван 😄", "Добрий вечір, босе! День майже закрито, а ваша форма — ні 😉", "Вітаю, зірко фітнесу! Час підбити підсумки й видихнути."];
+  const greetingDateKey = localDate(now).replace(/-/g, "");
+  const greetingIndex = [...greetingDateKey].reduce((sum, digit) => sum + Number(digit), 0) % greetingOptions.length;
+  const greeting = greetingOptions[greetingIndex];
   const heading = section==="Огляд"?greeting:section;
   const dailySlogans = [
     "Твоє тіло все пам’ятає. Особливо ті тренування, які ти «почнеш з понеділка».",
