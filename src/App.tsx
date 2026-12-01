@@ -30,6 +30,7 @@ export default function App({ userId }: { userId?: string }) {
   const [newName,setNewName] = useState("");
   const [newGoal,setNewGoal] = useState("");
   const [newNext,setNewNext] = useState("");
+  const [editingClient,setEditingClient] = useState<Client|null>(null);
   const [showForm,setShowForm] = useState(false);
   const [prompt,setPrompt] = useState("");
   const [messages,setMessages] = useState(["Вітаю! Я допоможу аналізувати тренувальні дані та готувати чернетки програм. Наразі це демонстраційний режим."]);
@@ -307,33 +308,41 @@ export default function App({ userId }: { userId?: string }) {
     }
   }
 
+  function openClientEditor(client?:Client){
+    setEditingClient(client ?? null);
+    setNewName(client?.name ?? "");
+    setNewGoal(client?.goal === "Мету не вказано" ? "" : client?.goal ?? "");
+    setNewNext("");
+    setShowForm(true);
+  }
   async function addClient(){
     const name = newName.trim();
     if (!name) return;
-    if (userId && supabase) {
-      try {
+    const nextValue = newNext ? new Date(newNext).toLocaleString("uk-UA", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" }) : (editingClient?.next ?? "Не заплановано");
+    const sessionsValue = Math.max(0, Number((document.getElementById("client-sessions") as HTMLInputElement | null)?.value ?? editingClient?.sessions ?? 0));
+    const body = { id: editingClient?.id, name, goal: newGoal.trim(), sessions: sessionsValue, next: nextValue };
+    try {
+      let saved:Client;
+      if (userId && supabase) {
         const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
         if (sessionError || !sessionData.session?.access_token) throw new Error("Сесія завершилася. Увійди повторно.");
         const response = await fetch("/api/clients", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${sessionData.session.access_token}`,
-          },
-          body: JSON.stringify({ name, goal: newGoal.trim(), next: newNext ? new Date(newNext).toLocaleString("uk-UA", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" }) : "Не заплановано" }),
+          method: editingClient ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionData.session.access_token}` },
+          body: JSON.stringify(body),
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Не вдалося зберегти клієнта.");
         const row = payload.client;
-        setClients(current => [{ id: row.id, name: row.name, goal: row.goal, status: row.status, sessions: row.sessions, next: row.next }, ...current]);
-      } catch (error) {
-        window.alert(error instanceof Error ? error.message : "Помилка збереження клієнта.");
-        return;
+        saved = { id:row.id, name:row.name, goal:row.goal, status:row.status, sessions:row.sessions, next:row.next };
+      } else {
+        saved = { id:editingClient?.id ?? Date.now(), name, goal:newGoal.trim()||"Мету не вказано", status:editingClient?.status ?? "Новий", sessions:sessionsValue, next:nextValue };
       }
-    } else {
-      setClients(current => [...current,{id:Date.now(),name,goal:newGoal.trim()||"Мету не вказано",status:"Новий",sessions:0,next:newNext ? new Date(newNext).toLocaleString("uk-UA", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" }) : "Не заплановано"}]);
+      setClients(current => editingClient ? current.map(item=>String(item.id)===String(saved.id)?saved:item) : [saved,...current]);
+      setNewName(""); setNewGoal(""); setNewNext(""); setEditingClient(null); setShowForm(false);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Помилка збереження клієнта.");
     }
-    setNewName("");setNewGoal("");setNewNext("");setShowForm(false);
   }
   async function createMetricsTemplate(){
     if (!userId || !supabase) { setTemplateState("error"); setTemplateMessage("Увійди до облікового запису тренера, щоб створити таблицю."); return; }
@@ -421,7 +430,7 @@ export default function App({ userId }: { userId?: string }) {
       <div className="content">
         <div className="page-title"><div><small>{section==="Огляд"?todayLabel:"РОБОЧИЙ ПРОСТІР ТРЕНЕРА"}</small><h1>{heading}</h1><p>{section==="Огляд"?"Ось що сьогодні відбувається у твоїй тренувальній студії.":descriptions[section]}</p>{section==="Огляд"&&<div className="daily-slogan"><div className="slogan-icon"><Sparkles size={20}/></div><div className="slogan-copy"><small>ТРЕНЕРСЬКА МУДРІСТЬ ДНЯ <span>✦</span></small><strong>{dailySlogan}</strong></div><div className="slogan-mark">“</div></div>}</div>{(section==="Огляд"||section==="Клієнти")&&<button className="primary" onClick={()=>setShowForm(true)}><Plus size={17}/> Додати клієнта</button>}</div>
         {section==="Огляд"&&<><div className="stats">{[["Усього клієнтів",clients.length,"У твоїй базі"],["Тренувань за тиждень",userId?(calendarLoading?"…":trainingsThisWeek):"14",userId?"Поточний календарний тиждень":"+3 порівняно з минулим тижнем"],["Активні програми",userId?(activePrograms === -1 ? "…" : activePrograms ?? "—"):"9",userId?(activePrograms === -1 ? "Завантажуємо…" : activePrograms === null ? "Не вдалося завантажити" : "За аркушем «Програми»"):"У 3 людей незабаром оновлення"],["Заповненість даних",userId?`${completeness}%`:"86%",userId?"За ім’ям, метою та статусом клієнтів":"За активними картками"]].map(([l,v,n],i)=><div className="stat" key={l}><div className="stat-icon">{[<Users/>,<CalendarDays/>,<Activity/>,<TrendingUp/>][i]}</div><span>{l}</span><strong>{v}</strong><small>{n}</small></div>)}</div><div className="panel"><div className="panel-head"><div><h2>Клієнти</h2><p>Швидкий доступ до карток</p></div><button className="link" onClick={()=>setSection("Клієнти")}>Усі клієнти <ChevronRight size={15}/></button></div><ClientTable clients={clients.slice(0,4)} events={calendarEvents} useCalendar={Boolean(userId)}/></div><div className="panel"><h2>Найближчі заняття</h2><p>Твій розклад на сьогодні</p><div className="events">{userId?(calendarLoading?<span>Завантажуємо розклад…</span>:upcomingEvents.length?upcomingEvents.map(event=><span key={event.id}>{event.date}　{event.time}　{event.clientName||"Без клієнта"}　—　{event.title}</span>):<span>На найближчий час тренувань немає.</span>):<><span>10:00　Ольга Мельник　—　Мобільність і постава</span><span>13:30　Марія Бондар　—　Силове тренування</span><span>18:00　Анна Коваленко　—　Ноги та сідниці</span></>}</div></div></>}
-        {section==="Клієнти"&&<div className="panel"><div className="toolbar"><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Пошук за ім’ям або метою..."/></div><span>{filtered.length} осіб</span></div><ClientTable clients={filtered} events={calendarEvents} useCalendar={Boolean(userId)} onDelete={removeClient}/>{!filtered.length&&<p>Нічого не знайдено. Спробуй змінити запит.</p>}</div>}
+        {section==="Клієнти"&&<div className="panel"><div className="toolbar"><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Пошук за ім’ям або метою..."/></div><span>{filtered.length} осіб</span><button className="primary" onClick={()=>openClientEditor()}><Plus size={15}/> Додати клієнта</button></div><ClientTable clients={filtered} events={calendarEvents} useCalendar={Boolean(userId)} onDelete={removeClient} onEdit={openClientEditor}/>{!filtered.length&&<p>Нічого не знайдено. Спробуй змінити запит.</p>}</div>}
         {section==="Бібліотека вправ"&&<div className="exercise-library">
           <div className="panel exercise-library-head"><div><h2>Бібліотека вправ</h2><p>Готові вправи та твоя персональна колекція. Додавай власні рухи й описи.</p></div><button className="primary" onClick={()=>openExercise()}><Plus size={16}/> Додати вправу</button></div>
           {exerciseError&&<div className="inline-feedback error"><CircleAlert size={15}/>{exerciseError}</div>}
@@ -478,12 +487,12 @@ export default function App({ userId }: { userId?: string }) {
       </div>
     </main>
     {exerciseModal&&<div className="backdrop" onClick={()=>setExerciseModal(false)}><div className="modal event-modal exercise-modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setExerciseModal(false)}><X/></button><h2>{editingExercise?"Редагувати вправу":"Нова вправа"}</h2><p>Додай вправу до своєї персональної бібліотеки.</p><label>Назва вправи *</label><input autoFocus value={exerciseForm.name} onChange={e=>setExerciseForm(v=>({...v,name:e.target.value}))} placeholder="Наприклад, Румунська тяга з гантелями"/><label>Група м’язів</label><input value={exerciseForm.muscleGroup} onChange={e=>setExerciseForm(v=>({...v,muscleGroup:e.target.value}))} placeholder="Наприклад, сідниці · задня поверхня стегна"/><label>Рівень складності</label><select value={exerciseForm.level} onChange={e=>setExerciseForm(v=>({...v,level:e.target.value}))}><option>Початковий</option><option>Середній</option><option>Просунутий</option></select><label>Обладнання</label><input value={exerciseForm.equipment} onChange={e=>setExerciseForm(v=>({...v,equipment:e.target.value}))} placeholder="Гантелі, штанга, килимок або без обладнання"/><label>Техніка виконання та примітки</label><textarea value={exerciseForm.description} onChange={e=>setExerciseForm(v=>({...v,description:e.target.value}))} placeholder="Опиши техніку, дихання, важливі підказки тренера..."/>{exerciseError&&<div className="inline-feedback error">{exerciseError}</div>}<button className="primary event-save" onClick={saveExercise} disabled={exerciseSaving||!exerciseForm.name.trim()}>{exerciseSaving?<LoaderCircle className="spin"/>:<CheckCircle2 size={16}/>} {exerciseSaving?"Зберігаємо...":"Зберегти вправу"}</button></div></div>}
-    {showForm&&<div className="backdrop" onClick={()=>setShowForm(false)}><div className="modal event-modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setShowForm(false)}><X/></button><h2>Новий клієнт</h2><p>Додай основну інформацію до картки клієнта.</p><label>Ім’я та прізвище</label><input autoFocus value={newName} onChange={e=>setNewName(e.target.value)} placeholder="Наприклад, Анна Іваненко"/><label>Мета клієнта</label><input value={newGoal} onChange={e=>setNewGoal(e.target.value)} placeholder="Наприклад, зниження ваги, набір м’язів"/><label>Наступне тренування</label><input type="datetime-local" value={newNext} onChange={e=>setNewNext(e.target.value)}/><small className="field-hint">Якщо тренування ще не заплановано, залиш поле порожнім.</small><button className="primary event-save" onClick={addClient} disabled={!newName.trim()}>Додати клієнта</button></div></div>}
+    {showForm&&<div className="backdrop" onClick={()=>{setShowForm(false);setEditingClient(null);}}><div className="modal event-modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>{setShowForm(false);setEditingClient(null);}}><X/></button><h2>{editingClient?"Редагувати клієнта":"Новий клієнт"}</h2><p>Зміни мету, кількість проведених занять та дані клієнта.</p><label>Ім’я та прізвище</label><input autoFocus value={newName} onChange={e=>setNewName(e.target.value)} placeholder="Наприклад, Анна Іваненко"/><label>Мета клієнта</label><input value={newGoal} onChange={e=>setNewGoal(e.target.value)} placeholder="Наприклад, зниження ваги, набір м’язів"/><label>Кількість проведених занять</label><input id="client-sessions" type="number" min="0" step="1" defaultValue={editingClient?.sessions ?? 0}/><label>Наступне тренування</label><input type="datetime-local" value={newNext} onChange={e=>setNewNext(e.target.value)}/><small className="field-hint">Якщо дату не змінюєш, попередній запис залишиться без змін.</small><button className="primary event-save" onClick={addClient} disabled={!newName.trim()}>{editingClient?"Зберегти зміни":"Додати клієнта"}</button></div></div>}
   </div>;
 }
 function localDate(date:Date){const y=date.getFullYear();const m=String(date.getMonth()+1).padStart(2,"0");const d=String(date.getDate()).padStart(2,"0");return y+"-"+m+"-"+d;}
 function weekDates(offset:number){const today=new Date();const monday=new Date(today);monday.setHours(0,0,0,0);monday.setDate(today.getDate()-((today.getDay()+6)%7)+offset*7);return Array.from({length:7},(_,i)=>{const day=new Date(monday);day.setDate(monday.getDate()+i);return day;});}
-function ClientTable({clients,events=[],useCalendar=false,onDelete}:{clients:Client[];events?:CalendarEvent[];useCalendar?:boolean;onDelete?:(client:Client)=>void}){const today=localDate(new Date());function nextTraining(client:Client){if(!useCalendar)return client.next;const next=events.filter(event=>event.clientId===String(client.id)&&event.date>=today&&event.status!=="Скасовано").sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];return next?`${new Date(`${next.date}T${next.time}`).toLocaleDateString("uk-UA",{day:"2-digit",month:"2-digit",year:"numeric"})}, ${next.time}`:"Не заплановано";}return <div className="table-wrap"><table><thead><tr><th>КЛІЄНТ</th><th>МЕТА</th><th>ЗАНЯТЬ</th><th>НАСТУПНЕ ТРЕНУВАННЯ</th><th>СТАТУС</th><th>ДІЇ</th></tr></thead><tbody>{clients.map(c=><tr key={c.id}><td><b>{c.name}</b></td><td>{c.goal}</td><td>{c.sessions}</td><td>{nextTraining(c)}</td><td><span className={c.status==="Активна"?"status":"status paused"}>{c.status}</span></td><td>{onDelete&&<button className="calendar-icon-button" onClick={()=>onDelete(c)} aria-label={`Видалити клієнта ${c.name}`} title="Видалити клієнта"><Trash2 size={15}/></button>}</td></tr>)}</tbody></table></div>}
+function ClientTable({clients,events=[],useCalendar=false,onDelete,onEdit}:{clients:Client[];events?:CalendarEvent[];useCalendar?:boolean;onDelete?:(client:Client)=>void;onEdit?:(client:Client)=>void}){const today=localDate(new Date());function nextTraining(client:Client){if(!useCalendar)return client.next;const next=events.filter(event=>event.clientId===String(client.id)&&event.date>=today&&event.status!=="Скасовано").sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];return next?`${new Date(`${next.date}T${next.time}`).toLocaleDateString("uk-UA",{day:"2-digit",month:"2-digit",year:"numeric"})}, ${next.time}`:"Не заплановано";}return <div className="table-wrap"><table><thead><tr><th>КЛІЄНТ</th><th>МЕТА</th><th>ЗАНЯТЬ</th><th>НАСТУПНЕ ТРЕНУВАННЯ</th><th>СТАТУС</th><th>ДІЇ</th></tr></thead><tbody>{clients.map(c=><tr key={c.id}><td><b>{c.name}</b></td><td>{c.goal}</td><td>{c.sessions}</td><td>{nextTraining(c)}</td><td><span className={c.status==="Активна"?"status":"status paused"}>{c.status}</span></td><td>{onEdit&&<button className="calendar-icon-button" onClick={()=>onEdit(c)} aria-label={`Редагувати клієнта ${c.name}`} title="Редагувати клієнта"><Pencil size={15}/></button>}{onDelete&&<button className="calendar-icon-button" onClick={()=>onDelete(c)} aria-label={`Видалити клієнта ${c.name}`} title="Видалити клієнта"><Trash2 size={15}/></button>}</td></tr>)}</tbody></table></div>}
 const descriptions:Record<Section,string>={"Огляд":"Огляд тренерської студії.","Клієнти":"Картки клієнтів, їхні цілі та історія тренувань.","Бібліотека вправ":"Колекція рухів, технік і тренувальних підказок.","Програми":"Створюй плани, об’єднуй вправи в комплекси та призначай їх підопічним.","Результати":"Порівнюй вимірювання, фізичні показники та динаміку клієнтів.","Календар":"Загальний розклад тренера та індивідуальні календарі клієнтів.","Google Таблиці":"Підключення наявних таблиць і створення нових шаблонів.","ШІ-помічник":"Допомога з програмами, аналізом прогресу та плануванням тренувань."};
 const exerciseList=[["Присідання з власною вагою","Ноги · сідниці","Початковий","Без обладнання"],["Сідничний місток","Сідниці · задня поверхня стегна","Початковий","Килимок"],["Тяга гантелей у нахилі","Спина · біцепс","Середній","Гантелі"],["Планка","Кор · стабілізація","Середній","Килимок"],["Зворотні випади","Ноги · баланс","Середній","Без обладнання"],["Жим гантелей лежачи","Груди · трицепс","Середній","Гантелі"]];
 
