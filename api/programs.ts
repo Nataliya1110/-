@@ -35,8 +35,12 @@ async function getSheet() {
     await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ addSheet: { properties: { title: TAB_NAME, gridProperties: { frozenRowCount: 1 } } } }] } });
     await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:I1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
   } else {
-    const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:H1` });
-    if (!header.data.values?.[0]?.length) await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:H1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
+    const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:I1` });
+    if (!header.data.values?.[0]?.length) {
+      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:I1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
+    } else if (header.data.values[0].length < HEADERS.length) {
+      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!I1`, valueInputOption: "RAW", requestBody: { values: [[HEADERS[8]]] } });
+    }
   }
   return { sheets, spreadsheetId };
 }
