@@ -559,7 +559,7 @@ export default function App({ userId }: { userId?: string }) {
               {clientSheetUrl&&<a className="sheet-link" href={clientSheetUrl} target="_blank" rel="noreferrer">Відкрити аркуш клієнта <ExternalLink size={13}/></a>}
             </section>
           </div>
-          <div className="sheets-security"><CheckCircle2 size={17}/><div><b>Підключення активне</b><p>FitCoach Studio використовує захищений сервісний доступ до головної Google-таблиці. Клієнтські аркуші створюються всередині неї — окремий OAuth-доступ до Google Drive для цього не потрібен.</p></div></div>
+          <div className="sheets-security"><FileSpreadsheet size={17}/><div><b>Основне сховище — Google Таблиці</b><p>Дані клієнтів, вправ, програм, календаря та показників зберігаються у твоїй головній Google-таблиці. Для роботи потрібні email і приватний ключ сервісного акаунта у Vercel та доступ редактора до таблиці. Статус доступу перевіряється під час роботи з даними.</p></div></div>
         </div>}
 
         {section==="ШІ-помічник"&&<div className="panel chat"><div className="chat-title"><Sparkles/><div><b>FitCoach AI</b><small>Демонстраційний режим</small></div></div><div className="messages">{messages.map((m,i)=><p className={i%2?"user":""} key={i}>{m}</p>)}</div><div className="chat-input"><input value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="Наприклад: склади програму на тиждень..."/><button className="primary" onClick={send}><ArrowUpRight/></button></div><small>ШІ не встановлює діагнози. Перевіряй рекомендації перед призначенням.</small></div>}
