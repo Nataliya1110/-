@@ -94,7 +94,7 @@ export default async function handler(req: any, res: any) {
       String(body.goal ?? "").trim(),
       "Активна",
       0,
-      "Не заплановано",
+      String(body.next ?? "Не заплановано").trim() || "Не заплановано",
       new Date().toISOString(),
     ];
     await sheets.spreadsheets.values.append({
@@ -105,7 +105,7 @@ export default async function handler(req: any, res: any) {
       requestBody: { values: [record] },
     });
     return json(res, 201, {
-      client: { id: record[0], name, goal: "Мету не вказано", status: "Активна", sessions: 0, next: "Не заплановано" },
+      client: { id: record[0], name, goal: record[3] || "Мету не вказано", status: "Активна", sessions: 0, next: record[6] },
     });
   } catch (error) {
     console.error("FitCoach Sheets API error:", error instanceof Error ? error.message : "Unknown error");
