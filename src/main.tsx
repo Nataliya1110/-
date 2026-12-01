@@ -48,6 +48,14 @@ function Root() {
   return <><div style={{position:"fixed",right:18,top:14,zIndex:20}}><button onClick={() => supabase?.auth.signOut()} style={{border:0,borderRadius:8,padding:"8px 12px",background:"#fff",color:"#796bdc",cursor:"pointer",boxShadow:"0 2px 12px #0001"}}>Вийти</button></div><App userId={session.user.id}/></>;
 }
 
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch((error) => {
+      console.error("FitCoach service worker registration failed:", error);
+    });
+  });
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode><Root /></React.StrictMode>
 );
