@@ -56,8 +56,8 @@ async function getSheets() {
 }
 
 export default async function handler(req: any, res: any) {
-  if (req.method !== "GET" && req.method !== "POST") {
-    res.setHeader("Allow", "GET, POST");
+  if (req.method !== "GET" && req.method !== "POST" && req.method !== "DELETE") {
+    res.setHeader("Allow", "GET, POST, DELETE");
     return json(res, 405, { error: "Метод не підтримується." });
   }
 
@@ -85,6 +85,23 @@ export default async function handler(req: any, res: any) {
     }
 
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body ?? {};
+    if (req.method === "DELETE") {
+      const id = String(body.id ?? "").trim();
+      if (!id) return json(res, 400, { error: "Не вказано клієнта для видалення." });
+      const values = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:H` });
+      const rows = values.data.values ?? [];
+      const index = rows.findIndex((row) => row[0] === id && row[1] === user.id);
+      if (index < 0) return json(res, 404, { error: "Клієнта не знайдено." });
+      const metadata = await sheets.spreadsheets.get({ spreadsheetId });
+      const sheet = metadata.data.sheets?.find((item) => item.properties?.title === TAB_NAME);
+      const sheetId = sheet?.properties?.sheetId;
+      if (sheetId === undefined) throw new Error("Не знайдено аркуш клієнтів.");
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId,
+        requestBody: { requests: [{ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: index + 1, endIndex: index + 2 } } }] },
+      });
+      return json(res, 200, { success: true });
+    }
     const name = String(body.name ?? "").trim();
     if (!name || name.length > 160) return json(res, 400, { error: "Вкажи ім’я до 160 символів." });
     const record = [
