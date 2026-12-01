@@ -46,7 +46,7 @@ export default async function handler(req: any, res: any) {
   if (!user) return json(res, 401, { error: "Потрібно увійти до FitCoach Studio." });
   try {
     const { sheets, spreadsheetId } = await getSheet();
-    const result = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:H` });
+    const result = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:I` });
     const rows: string[][] = (result.data.values ?? []).map((row: any[]) => row.map(value => String(value ?? "")));
     const owned = rows.map((row, index) => ({ row, rowNumber: index + 2 }))
       .filter(item => item.row[1] === user.id);
