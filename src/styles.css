@@ -195,3 +195,41 @@ td b{font-weight:700;color:#34374b}
 @media(max-width:640px){.programs-workspace>.panel-head{align-items:flex-start;flex-direction:column}.programs-workspace>.panel-head .primary{width:100%;justify-content:center}}
 
 .daily-slogan{display:flex;align-items:center;gap:8px;width:fit-content;max-width:680px;margin-top:12px;padding:9px 12px;border:1px solid #e9e5ff;border-radius:9px;background:linear-gradient(100deg,#f0eeff,#faf9ff);color:#7066bd;font-size:11px;line-height:1.5}.daily-slogan svg{flex-shrink:0;color:#8b80df}@media(max-width:700px){.daily-slogan{font-size:10px;align-items:flex-start}}
+
+/* Виразна картка щоденного спортивного слогана */
+.daily-slogan{
+  position:relative;isolation:isolate;display:flex;align-items:center;gap:15px;
+  width:min(760px,100%);min-height:92px;margin-top:18px;padding:18px 22px;
+  overflow:hidden;border:1px solid rgba(255,255,255,.24);border-radius:15px;
+  color:#fff;background:linear-gradient(112deg,#5549a8 0%,#7668cf 52%,#9a83dc 100%);
+  box-shadow:0 9px 24px rgba(93,78,174,.2),inset 0 1px 0 rgba(255,255,255,.2);
+  animation:slogan-arrive .65s ease-out both;
+}
+.daily-slogan:before{
+  content:"";position:absolute;z-index:-1;inset:-60% -30%;
+  background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.14) 49%,transparent 60%);
+  transform:translateX(-65%);animation:slogan-shimmer 7s ease-in-out infinite;
+}
+.slogan-icon{
+  display:grid;place-items:center;flex:0 0 46px;width:46px;height:46px;
+  border-radius:14px;background:rgba(255,255,255,.16);color:#fff;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);
+}
+.slogan-icon svg{filter:drop-shadow(0 0 7px rgba(255,255,255,.45));animation:slogan-twinkle 3s ease-in-out infinite}
+.slogan-copy{position:relative;z-index:1;display:grid;gap:7px;max-width:610px}
+.slogan-copy small{font-size:9px;font-weight:800;letter-spacing:1.7px;color:rgba(255,255,255,.76)}
+.slogan-copy small span{padding-left:5px;color:#f5d994}
+.slogan-copy strong{font:700 15px/1.5 Manrope,sans-serif;letter-spacing:.05px;color:#fff;text-wrap:pretty}
+.slogan-mark{position:absolute;right:20px;bottom:-34px;font:900 125px/1 Georgia,serif;color:rgba(255,255,255,.09);pointer-events:none}
+@keyframes slogan-shimmer{0%,65%{transform:translateX(-65%)}85%,100%{transform:translateX(65%)}}
+@keyframes slogan-twinkle{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.12);opacity:.78}}
+@keyframes slogan-arrive{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:700px){
+  .daily-slogan{gap:11px;min-height:84px;padding:15px;border-radius:13px}
+  .slogan-icon{flex-basis:40px;width:40px;height:40px}
+  .slogan-copy strong{font-size:13px;line-height:1.45}
+  .slogan-copy small{font-size:8px;letter-spacing:1.2px}
+}
+@media(prefers-reduced-motion:reduce){
+  .daily-slogan,.daily-slogan:before,.slogan-icon svg{animation:none}
+}
