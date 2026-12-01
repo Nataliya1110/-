@@ -193,3 +193,5 @@ td b{font-weight:700;color:#34374b}
 .program-card-actions{margin-top:8px;justify-content:flex-start}
 .program-card-actions .calendar-icon-button{margin-left:auto}
 @media(max-width:640px){.programs-workspace>.panel-head{align-items:flex-start;flex-direction:column}.programs-workspace>.panel-head .primary{width:100%;justify-content:center}}
+
+.daily-slogan{display:flex;align-items:center;gap:8px;width:fit-content;max-width:680px;margin-top:12px;padding:9px 12px;border:1px solid #e9e5ff;border-radius:9px;background:linear-gradient(100deg,#f0eeff,#faf9ff);color:#7066bd;font-size:11px;line-height:1.5}.daily-slogan svg{flex-shrink:0;color:#8b80df}@media(max-width:700px){.daily-slogan{font-size:10px;align-items:flex-start}}
