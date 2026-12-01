@@ -64,9 +64,15 @@ export default async function handler(req: any, res: any) {
 
     const clientName = String(clientRow[2] ?? "Клієнт");
     const safeName = clientName
-      .replace(/[\\\\/?*\\[\\]:]/g, " ")
+      .replaceAll("/", " ")
+      .replaceAll(String.fromCharCode(92), " ")
+      .replaceAll("?", " ")
+      .replaceAll("*", " ")
+      .replaceAll("[", " ")
+      .replaceAll("]", " ")
+      .replaceAll(":", " ")
       .replace(/^'+|'+$/g, "")
-      .replace(/\\s+/g, " ")
+      .replace(/\s+/g, " ")
       .trim()
       .slice(0, 65) || "Клієнт";
     const title = `Клієнт - ${safeName} - ${clientId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 8)}`.slice(0, 99);
