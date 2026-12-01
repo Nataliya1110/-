@@ -3,7 +3,7 @@ import { google } from "googleapis";
 
 const env = (globalThis as any).process?.env ?? {};
 const TAB_NAME = "Програми";
-const HEADERS = ["id", "trainer_id", "name", "status", "client_id", "start_date", "end_date", "created_at", "description"];
+const HEADERS = ["id", "trainer_id", "name", "status", "client_id", "start_date", "end_date", "created_at", "description", "exercises_json"];
 
 function json(res: any, status: number, body: unknown) {
   res.status(status).setHeader("Content-Type", "application/json; charset=utf-8").end(JSON.stringify(body));
@@ -33,13 +33,13 @@ async function getSheet() {
   const tab = metadata.data.sheets?.find((sheet) => sheet.properties?.title === TAB_NAME);
   if (!tab) {
     await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ addSheet: { properties: { title: TAB_NAME, gridProperties: { frozenRowCount: 1 } } } }] } });
-    await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:I1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
+    await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:J1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
   } else {
     const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:I1` });
     if (!header.data.values?.[0]?.length) {
       await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:I1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
     } else if (header.data.values[0].length < HEADERS.length) {
-      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!I1`, valueInputOption: "RAW", requestBody: { values: [[HEADERS[8]]] } });
+      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!J1`, valueInputOption: "RAW", requestBody: { values: [[HEADERS[9]]] } });
     }
   }
   return { sheets, spreadsheetId };
@@ -50,7 +50,7 @@ export default async function handler(req: any, res: any) {
   if (!user) return json(res, 401, { error: "Потрібно увійти до FitCoach Studio." });
   try {
     const { sheets, spreadsheetId } = await getSheet();
-    const result = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:I` });
+    const result = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:J` });
     const rows: string[][] = (result.data.values ?? []).map((row: any[]) => row.map(value => String(value ?? "")));
     const owned = rows.map((row, index) => ({ row, rowNumber: index + 2 }))
       .filter(item => item.row[1] === user.id);
@@ -58,7 +58,8 @@ export default async function handler(req: any, res: any) {
     const toProgram = (row: string[]) => ({
       id: String(row[0] ?? ""), name: String(row[2] ?? ""), status: String(row[3] ?? ""),
       clientId: String(row[4] ?? ""), startDate: String(row[5] ?? ""), endDate: String(row[6] ?? ""),
-      description: String(row[8] ?? "")
+      description: String(row[8] ?? ""),
+      exercises: (() => { try { const parsed = JSON.parse(String(row[9] ?? "[]")); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })()
     });
 
     if (req.method === "GET") {
@@ -73,7 +74,7 @@ export default async function handler(req: any, res: any) {
       if (!name) return json(res, 400, { error: "Вкажи назву програми." });
       const id = `prg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const row = [id, user.id, name, String(body.status || "Активна"), String(body.clientId || ""),
-        String(body.startDate || ""), String(body.endDate || ""), new Date().toISOString(), String(body.description || "")];
+        String(body.startDate || ""), String(body.endDate || ""), new Date().toISOString(), String(body.description || ""), JSON.stringify(Array.isArray(body.exercises) ? body.exercises : [])];
       await sheets.spreadsheets.values.append({ spreadsheetId, range: `${TAB_NAME}!A:I`, valueInputOption: "USER_ENTERED", insertDataOption: "INSERT_ROWS", requestBody: { values: [row] } });
       return json(res, 201, { program: toProgram(row) });
     }
@@ -92,8 +93,8 @@ export default async function handler(req: any, res: any) {
       const row = [id, user.id, name, String(body.status ?? found.row[3] ?? "Активна"),
         String(body.clientId ?? found.row[4] ?? ""), String(body.startDate ?? found.row[5] ?? ""),
         String(body.endDate ?? found.row[6] ?? ""), found.row[7] || new Date().toISOString(),
-        String(body.description ?? found.row[8] ?? "")];
-      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A${found.rowNumber}:I${found.rowNumber}`, valueInputOption: "USER_ENTERED", requestBody: { values: [row] } });
+        String(body.description ?? found.row[8] ?? ""), JSON.stringify(Array.isArray(body.exercises) ? body.exercises : (() => { try { return JSON.parse(found.row[9] || "[]"); } catch { return []; } })())];
+      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A${found.rowNumber}:J${found.rowNumber}`, valueInputOption: "USER_ENTERED", requestBody: { values: [row] } });
       return json(res, 200, { program: toProgram(row) });
     }
 
