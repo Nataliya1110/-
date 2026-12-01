@@ -26,6 +26,8 @@ const sections: {name: Section; icon: typeof Activity; group: string}[] = [
 export default function App({ userId }: { userId?: string }) {
   const [section,setSection] = useState<Section>("Огляд");
   const [clients,setClients] = useState(() => userId ? [] : initialClients);
+  const [attendance,setAttendance] = useState<Record<string,boolean>>({});
+  const [attendanceSaving,setAttendanceSaving] = useState<string>("");
   const [search,setSearch] = useState("");
   const [newName,setNewName] = useState("");
   const [newGoal,setNewGoal] = useState("");
@@ -90,6 +92,20 @@ export default function App({ userId }: { userId?: string }) {
     void loadClients();
     return () => { active = false; };
   }, [userId]);
+
+  useEffect(() => {
+    if (section !== "Клієнти" || !userId || !supabase) return;
+    let active = true;
+    async function loadAttendance() {
+      try {
+        const {data,error} = await supabase!.auth.getSession(); if(error || !data.session?.access_token) throw new Error("Сесія завершилася. Увійди повторно.");
+        const response = await fetch("/api/attendance?date="+localDate(new Date()),{headers:{Authorization:"Bearer "+data.session.access_token}});
+        const payload = await response.json(); if(!response.ok) throw new Error(payload.error || "Не вдалося завантажити відвідування.");
+        if(active) setAttendance(Object.fromEntries((payload.attended ?? []).map((id:string)=>[id,true])));
+      } catch(error) { if(active) window.alert(error instanceof Error ? error.message : "Помилка завантаження відвідувань."); }
+    }
+    void loadAttendance(); return () => { active = false; };
+  }, [section,userId]);
 
   useEffect(() => {
     if (section !== "Бібліотека вправ" || !userId || !supabase) return;
@@ -309,6 +325,20 @@ export default function App({ userId }: { userId?: string }) {
     }
   }
 
+  async function toggleAttendance(client:Client, attended:boolean) {
+    const key = String(client.id); const previous = Boolean(attendance[key]);
+    setAttendance(current => ({...current,[key]:attended})); setAttendanceSaving(key);
+    try {
+      if (userId && supabase) {
+        const {data,error} = await supabase.auth.getSession();
+        if(error || !data.session?.access_token) throw new Error("Сесія завершилася. Увійди повторно.");
+        const response = await fetch("/api/attendance",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+data.session.access_token},body:JSON.stringify({clientId:key,clientName:client.name,date:localDate(new Date()),attended})});
+        const payload = await response.json(); if(!response.ok) throw new Error(payload.error || "Не вдалося зберегти відвідування.");
+      }
+    } catch(error) { setAttendance(current => ({...current,[key]:previous})); window.alert(error instanceof Error ? error.message : "Помилка збереження відвідування."); }
+    finally { setAttendanceSaving(""); }
+  }
+
   function openClientEditor(client?:Client){
     setEditingClient(client ?? null);
     setNewName(client?.name ?? "");
@@ -431,8 +461,8 @@ export default function App({ userId }: { userId?: string }) {
     <main><header><button className="mobile-menu" onClick={()=>setMobile(true)}><Menu/></button><span>FitCoach Studio　›　<b>{section}</b></span><small>● {userId ? "Синхронізація з Google Sheets" : "Демо-режим · дані локальні"}</small></header>
       <div className="content">
         <div className="page-title"><div><small>{section==="Огляд"?todayLabel:"РОБОЧИЙ ПРОСТІР ТРЕНЕРА"}</small><h1>{heading}</h1><p>{section==="Огляд"?"Ось що сьогодні відбувається у твоїй тренувальній студії.":descriptions[section]}</p>{section==="Огляд"&&<div className="daily-slogan"><div className="slogan-icon"><Sparkles size={20}/></div><div className="slogan-copy"><small>ТРЕНЕРСЬКА МУДРІСТЬ ДНЯ <span>✦</span></small><strong>{dailySlogan}</strong></div><div className="slogan-mark">“</div></div>}</div>{(section==="Огляд"||section==="Клієнти")&&<button className="primary" onClick={()=>openClientEditor()}><Plus size={17}/> Додати клієнта</button>}</div>
-        {section==="Огляд"&&<><div className="stats">{[["Усього клієнтів",clients.length,"У твоїй базі"],["Тренувань за тиждень",userId?(calendarLoading?"…":trainingsThisWeek):"14",userId?"Поточний календарний тиждень":"+3 порівняно з минулим тижнем"],["Активні програми",userId?(activePrograms === -1 ? "…" : activePrograms ?? "—"):"9",userId?(activePrograms === -1 ? "Завантажуємо…" : activePrograms === null ? "Не вдалося завантажити" : "За аркушем «Програми»"):"У 3 людей незабаром оновлення"],["Заповненість даних",userId?`${completeness}%`:"86%",userId?"За ім’ям, метою та статусом клієнтів":"За активними картками"]].map(([l,v,n],i)=><div className="stat" key={l}><div className="stat-icon">{[<Users/>,<CalendarDays/>,<Activity/>,<TrendingUp/>][i]}</div><span>{l}</span><strong>{v}</strong><small>{n}</small></div>)}</div><div className="panel"><div className="panel-head"><div><h2>Клієнти</h2><p>Швидкий доступ до карток</p></div><button className="link" onClick={()=>setSection("Клієнти")}>Усі клієнти <ChevronRight size={15}/></button></div><ClientTable clients={clients.slice(0,4)} events={calendarEvents} useCalendar={Boolean(userId)}/></div><div className="panel"><h2>Найближчі заняття</h2><p>Твій розклад на сьогодні</p><div className="events">{userId?(calendarLoading?<span>Завантажуємо розклад…</span>:upcomingEvents.length?upcomingEvents.map(event=><span key={event.id}>{event.date}　{event.time}　{event.clientName||"Без клієнта"}　—　{event.title}</span>):<span>На найближчий час тренувань немає.</span>):<><span>10:00　Ольга Мельник　—　Мобільність і постава</span><span>13:30　Марія Бондар　—　Силове тренування</span><span>18:00　Анна Коваленко　—　Ноги та сідниці</span></>}</div></div></>}
-        {section==="Клієнти"&&<div className="panel"><div className="toolbar"><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Пошук за ім’ям або метою..."/></div><span>{filtered.length} осіб</span><button className="primary" onClick={()=>openClientEditor()}><Plus size={15}/> Додати клієнта</button></div><ClientTable clients={filtered} events={calendarEvents} useCalendar={Boolean(userId)}/>{!filtered.length&&<p>Нічого не знайдено. Спробуй змінити запит.</p>}</div>}
+        {section==="Огляд"&&<><div className="stats">{[["Усього клієнтів",clients.length,"У твоїй базі"],["Тренувань за тиждень",userId?(calendarLoading?"…":trainingsThisWeek):"14",userId?"Поточний календарний тиждень":"+3 порівняно з минулим тижнем"],["Активні програми",userId?(activePrograms === -1 ? "…" : activePrograms ?? "—"):"9",userId?(activePrograms === -1 ? "Завантажуємо…" : activePrograms === null ? "Не вдалося завантажити" : "За аркушем «Програми»"):"У 3 людей незабаром оновлення"],["Заповненість даних",userId?`${completeness}%`:"86%",userId?"За ім’ям, метою та статусом клієнтів":"За активними картками"]].map(([l,v,n],i)=><div className="stat" key={l}><div className="stat-icon">{[<Users/>,<CalendarDays/>,<Activity/>,<TrendingUp/>][i]}</div><span>{l}</span><strong>{v}</strong><small>{n}</small></div>)}</div><div className="panel"><div className="panel-head"><div><h2>Клієнти</h2><p>Швидкий доступ до карток</p></div><button className="link" onClick={()=>setSection("Клієнти")}>Усі клієнти <ChevronRight size={15}/></button></div><ClientTable clients={clients.slice(0,4)} events={calendarEvents} useCalendar={Boolean(userId)} attendance={attendance} onAttendance={toggleAttendance} attendanceSaving={attendanceSaving}/></div><div className="panel"><h2>Найближчі заняття</h2><p>Твій розклад на сьогодні</p><div className="events">{userId?(calendarLoading?<span>Завантажуємо розклад…</span>:upcomingEvents.length?upcomingEvents.map(event=><span key={event.id}>{event.date}　{event.time}　{event.clientName||"Без клієнта"}　—　{event.title}</span>):<span>На найближчий час тренувань немає.</span>):<><span>10:00　Ольга Мельник　—　Мобільність і постава</span><span>13:30　Марія Бондар　—　Силове тренування</span><span>18:00　Анна Коваленко　—　Ноги та сідниці</span></>}</div></div></>}
+        {section==="Клієнти"&&<div className="panel"><div className="toolbar"><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Пошук за ім’ям або метою..."/></div><span>{filtered.length} осіб</span><button className="primary" onClick={()=>openClientEditor()}><Plus size={15}/> Додати клієнта</button></div><ClientTable clients={filtered} events={calendarEvents} useCalendar={Boolean(userId)} attendance={attendance} onAttendance={toggleAttendance} attendanceSaving={attendanceSaving}/>{!filtered.length&&<p>Нічого не знайдено. Спробуй змінити запит.</p>}</div>}
         {section==="Бібліотека вправ"&&<div className="exercise-library">
           <div className="panel exercise-library-head"><div><h2>Бібліотека вправ</h2><p>Готові вправи та твоя персональна колекція. Додавай власні рухи й описи.</p></div><button className="primary" onClick={()=>openExercise()}><Plus size={16}/> Додати вправу</button></div>
           {exerciseError&&<div className="inline-feedback error"><CircleAlert size={15}/>{exerciseError}</div>}
@@ -494,7 +524,7 @@ export default function App({ userId }: { userId?: string }) {
 }
 function localDate(date:Date){const y=date.getFullYear();const m=String(date.getMonth()+1).padStart(2,"0");const d=String(date.getDate()).padStart(2,"0");return y+"-"+m+"-"+d;}
 function weekDates(offset:number){const today=new Date();const monday=new Date(today);monday.setHours(0,0,0,0);monday.setDate(today.getDate()-((today.getDay()+6)%7)+offset*7);return Array.from({length:7},(_,i)=>{const day=new Date(monday);day.setDate(monday.getDate()+i);return day;});}
-function ClientTable({clients,events=[],useCalendar=false}:{clients:Client[];events?:CalendarEvent[];useCalendar?:boolean}){const today=localDate(new Date());function nextTraining(client:Client){if(!useCalendar)return client.next;const next=events.filter(event=>event.clientId===String(client.id)&&event.date>=today&&event.status!=="Скасовано").sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];return next?`${new Date(`${next.date}T${next.time}`).toLocaleDateString("uk-UA",{day:"2-digit",month:"2-digit",year:"numeric"})}, ${next.time}`:"Не заплановано";}return <div className="table-wrap"><table><thead><tr><th>КЛІЄНТ</th><th>ЗАНЯТЬ</th><th>НАСТУПНЕ ТРЕНУВАННЯ</th><th>СТАТУС</th></tr></thead><tbody>{clients.map(c=><tr key={c.id}><td><b>{c.name}</b></td><td>{c.sessions}</td><td>{nextTraining(c)}</td><td><span className={c.status==="Активна"?"status":"status paused"}>{c.status}</span></td></tr>)}</tbody></table></div>}
+function ClientTable({clients,events=[],useCalendar=false,attendance={},onAttendance,attendanceSaving=""}:{clients:Client[];events?:CalendarEvent[];useCalendar?:boolean;attendance:Record<string,boolean>;onAttendance:(client:Client,attended:boolean)=>void;attendanceSaving?:string}){const today=localDate(new Date());function nextTraining(client:Client){if(!useCalendar)return client.next;const next=events.filter(event=>event.clientId===String(client.id)&&event.date>=today&&event.status!=="Скасовано").sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];return next?`${new Date(`${next.date}T${next.time}`).toLocaleDateString("uk-UA",{day:"2-digit",month:"2-digit",year:"numeric"})}, ${next.time}`:"Не заплановано";}return <div className="table-wrap"><table><thead><tr><th>КЛІЄНТ</th><th>ЗАНЯТЬ</th><th>НАСТУПНЕ ТРЕНУВАННЯ</th><th>БУВ СЬОГОДНІ</th><th>СТАТУС</th></tr></thead><tbody>{clients.map(c=><tr key={c.id}><td><b>{c.name}</b></td><td>{c.sessions}</td><td>{nextTraining(c)}</td><td><label className="attendance-check"><input type="checkbox" checked={Boolean(attendance[String(c.id)])} disabled={attendanceSaving===String(c.id)} onChange={e=>onAttendance(c,e.target.checked)}/><span>{attendance[String(c.id)]?"Так":"Ні"}</span></label></td><td><span className={c.status==="Активна"?"status":"status paused"}>{c.status}</span></td></tr>)}</tbody></table></div>}
 const descriptions:Record<Section,string>={"Огляд":"Огляд тренерської студії.","Клієнти":"Картки клієнтів, їхні цілі та історія тренувань.","Бібліотека вправ":"Колекція рухів, технік і тренувальних підказок.","Програми":"Створюй плани, об’єднуй вправи в комплекси та призначай їх підопічним.","Результати":"Порівнюй вимірювання, фізичні показники та динаміку клієнтів.","Календар":"Загальний розклад тренера та індивідуальні календарі клієнтів.","Google Таблиці":"Підключення наявних таблиць і створення нових шаблонів.","ШІ-помічник":"Допомога з програмами, аналізом прогресу та плануванням тренувань."};
 const exerciseList=[["Присідання з власною вагою","Ноги · сідниці","Початковий","Без обладнання"],["Сідничний місток","Сідниці · задня поверхня стегна","Початковий","Килимок"],["Тяга гантелей у нахилі","Спина · біцепс","Середній","Гантелі"],["Планка","Кор · стабілізація","Середній","Килимок"],["Зворотні випади","Ноги · баланс","Середній","Без обладнання"],["Жим гантелей лежачи","Груди · трицепс","Середній","Гантелі"]];
 
