@@ -308,7 +308,24 @@ export default function App({ userId }: { userId?: string }) {
   const trainingsThisWeek = calendarEvents.filter(event => event.date >= weekStart && event.date <= weekEnd && event.status !== "Скасовано").length;
   const completeness = clients.length ? Math.round(clients.reduce((total, client) => total + [Boolean(client.name.trim()), Boolean(client.goal.trim() && client.goal !== "Мету не вказано"), Boolean(client.status.trim())].filter(Boolean).length, 0) / (clients.length * 3) * 100) : 0;
   const upcomingEvents = calendarEvents.filter(event => event.date >= localDate(new Date()) && event.status !== "Скасовано").sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time)).slice(0,3);
-  const heading = section==="Огляд"?"Добрий вечір!":section;
+  const currentHour = new Date().getHours();
+  const greeting = currentHour < 5 ? "Доброї ночі!" : currentHour < 12 ? "Доброго ранку!" : currentHour < 18 ? "Добрий день!" : "Добрий вечір!";
+  const heading = section==="Огляд"?greeting:section;
+  const dailySlogans = [
+    "Твоє тіло все пам’ятає. Особливо ті тренування, які ти «почнеш з понеділка».",
+    "М’язи не ростуть від планів. На жаль, календар це теж знає.",
+    "Сьогодні чудовий день, щоб стати сильнішим. Відмовки теж у чудовій формі.",
+    "Не чекай мотивації. Вона, як прес, сама не з’явиться.",
+    "Біль від тренування минає. Жаль, що сором за пропущене — ні.",
+    "Тренування не питає, чи є настрій. Воно просто чекає у календарі.",
+    "Твій головний суперник сьогодні — кнопка «ще п’ять хвилин».",
+    "Результат любить регулярність. На відміну від натхнення, яке постійно у відпустці.",
+    "План був ідеальний. Тепер залишилося зробити хоч щось із нього.",
+    "Сильні люди теж втомлюються. Просто вони не називають розминку тренуванням."
+  ];
+  const dateKey = localDate(new Date()).replace(/-/g, "");
+  const sloganIndex = [...dateKey].reduce((sum, digit) => sum + Number(digit), 0) % dailySlogans.length;
+  const dailySlogan = dailySlogans[sloganIndex];
   const todayLabel = new Intl.DateTimeFormat("uk-UA", { weekday: "long", day: "numeric", month: "long" }).format(new Date()).toLocaleUpperCase("uk-UA");
   return <div className="shell">
     <aside className={mobile?"sidebar open":"sidebar"}>
@@ -320,7 +337,7 @@ export default function App({ userId }: { userId?: string }) {
     </aside>
     <main><header><button className="mobile-menu" onClick={()=>setMobile(true)}><Menu/></button><span>FitCoach Studio　›　<b>{section}</b></span><small>● {userId ? "Синхронізація з Google Sheets" : "Демо-режим · дані локальні"}</small></header>
       <div className="content">
-        <div className="page-title"><div><small>{section==="Огляд"?todayLabel:"РОБОЧИЙ ПРОСТІР ТРЕНЕРА"}</small><h1>{heading}</h1><p>{section==="Огляд"?"Ось що сьогодні відбувається у твоїй тренувальній студії.":descriptions[section]}</p></div>{(section==="Огляд"||section==="Клієнти")&&<button className="primary" onClick={()=>setShowForm(true)}><Plus size={17}/> Додати клієнта</button>}</div>
+        <div className="page-title"><div><small>{section==="Огляд"?todayLabel:"РОБОЧИЙ ПРОСТІР ТРЕНЕРА"}</small><h1>{heading}</h1><p>{section==="Огляд"?"Ось що сьогодні відбувається у твоїй тренувальній студії.":descriptions[section]}</p>{section==="Огляд"&&<div className="daily-slogan"><Sparkles size={14}/><span>{dailySlogan}</span></div>}</div>{(section==="Огляд"||section==="Клієнти")&&<button className="primary" onClick={()=>setShowForm(true)}><Plus size={17}/> Додати клієнта</button>}</div>
         {section==="Огляд"&&<><div className="stats">{[["Усього клієнтів",clients.length,"У твоїй базі"],["Тренувань за тиждень",userId?(calendarLoading?"…":trainingsThisWeek):"14",userId?"Поточний календарний тиждень":"+3 порівняно з минулим тижнем"],["Активні програми",userId?(activePrograms === -1 ? "…" : activePrograms ?? "—"):"9",userId?(activePrograms === -1 ? "Завантажуємо…" : activePrograms === null ? "Не вдалося завантажити" : "За аркушем «Програми»"):"У 3 людей незабаром оновлення"],["Заповненість даних",userId?`${completeness}%`:"86%",userId?"За ім’ям, метою та статусом клієнтів":"За активними картками"]].map(([l,v,n],i)=><div className="stat" key={l}><div className="stat-icon">{[<Users/>,<CalendarDays/>,<Activity/>,<TrendingUp/>][i]}</div><span>{l}</span><strong>{v}</strong><small>{n}</small></div>)}</div><div className="panel"><div className="panel-head"><div><h2>Клієнти</h2><p>Швидкий доступ до карток</p></div><button className="link" onClick={()=>setSection("Клієнти")}>Усі клієнти <ChevronRight size={15}/></button></div><ClientTable clients={clients.slice(0,4)} events={calendarEvents} useCalendar={Boolean(userId)}/></div><div className="panel"><h2>Найближчі заняття</h2><p>Твій розклад на сьогодні</p><div className="events">{userId?(calendarLoading?<span>Завантажуємо розклад…</span>:upcomingEvents.length?upcomingEvents.map(event=><span key={event.id}>{event.date}　{event.time}　{event.clientName||"Без клієнта"}　—　{event.title}</span>):<span>На найближчий час тренувань немає.</span>):<><span>10:00　Ольга Мельник　—　Мобільність і постава</span><span>13:30　Марія Бондар　—　Силове тренування</span><span>18:00　Анна Коваленко　—　Ноги та сідниці</span></>}</div></div></>}
         {section==="Клієнти"&&<div className="panel"><div className="toolbar"><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Пошук за ім’ям або метою..."/></div><span>{filtered.length} осіб</span></div><ClientTable clients={filtered} events={calendarEvents} useCalendar={Boolean(userId)} onDelete={removeClient}/>{!filtered.length&&<p>Нічого не знайдено. Спробуй змінити запит.</p>}</div>}
         {section==="Бібліотека вправ"&&<div className="cards">{exerciseList.map((e,i)=><div className="exercise" key={e[0]}><div className={"exercise-art art"+i}><Dumbbell size={30}/></div><b>{e[0]}</b><p>{e[1]}</p><small>{e[2]} · {e[3]}</small></div>)}</div>}
