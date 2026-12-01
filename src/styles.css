@@ -250,3 +250,5 @@ td b{font-weight:700;color:#34374b}
 .exercise-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:12px}
 .exercise-modal{max-height:90vh;overflow:auto}
 @media(max-width:600px){.exercise-library-head{align-items:flex-start;flex-direction:column}.exercise-library-head .primary{width:100%;justify-content:center}.custom-exercise .exercise-art{height:85px}}
+
+.attendance-check{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font-size:13px;color:#56566a;cursor:pointer}.attendance-check input{width:17px;height:17px;accent-color:#796bdc;cursor:pointer}.attendance-check input:disabled{opacity:.55;cursor:wait}
