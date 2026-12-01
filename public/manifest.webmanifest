@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "FitCoach Studio — кабінет тренера",
+  "short_name": "FitCoach",
+  "description": "Робочий простір персонального тренера",
+  "lang": "uk",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f7f7fb",
+  "theme_color": "#796bdc",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
