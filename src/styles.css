@@ -181,3 +181,15 @@ td b{font-weight:700;color:#34374b}
   .stat strong{font-size:25px}
   .panel{padding:16px;border-radius:14px}
 }
+
+
+/* Program management */
+.programs-workspace{display:flex;flex-direction:column;gap:18px}
+.programs-workspace>.panel-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.program-card{display:flex;flex-direction:column;gap:10px}
+.program-card-top,.program-card-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.program-card h2{margin:4px 0}
+.program-card p{margin:0}
+.program-card-actions{margin-top:8px;justify-content:flex-start}
+.program-card-actions .calendar-icon-button{margin-left:auto}
+@media(max-width:640px){.programs-workspace>.panel-head{align-items:flex-start;flex-direction:column}.programs-workspace>.panel-head .primary{width:100%;justify-content:center}}
