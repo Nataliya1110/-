@@ -56,7 +56,7 @@ export default async function handler(req: any, res: any) {
     const rows = result.data.values ?? [];
     if (req.method === "GET") {
       const date = String(req.query?.date ?? "");
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return json(res, 400, { error: "Некоректна дата." });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json(res, 400, { error: "Некоректна дата." });
       const attended = rows.filter((row) => row[1] === user.id && row[4] === date && row[5] === "TRUE").map((row) => String(row[2]));
       return json(res, 200, { attended });
     }
@@ -65,7 +65,7 @@ export default async function handler(req: any, res: any) {
     const clientName = String(body.clientName ?? "").trim();
     const date = String(body.date ?? "");
     const attended = Boolean(body.attended);
-    if (!clientId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return json(res, 400, { error: "Не вказано клієнта або дату." });
+    if (!clientId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json(res, 400, { error: "Не вказано клієнта або дату." });
     const index = rows.findIndex((row) => row[1] === user.id && row[2] === clientId && row[4] === date);
     const record = [index >= 0 ? rows[index][0] : globalThis.crypto.randomUUID(), user.id, clientId, clientName, date, attended ? "TRUE" : "FALSE", new Date().toISOString()];
     if (index >= 0) {
