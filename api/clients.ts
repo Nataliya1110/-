@@ -56,8 +56,8 @@ async function getSheets() {
 }
 
 export default async function handler(req: any, res: any) {
-  if (req.method !== "GET" && req.method !== "POST" && req.method !== "DELETE") {
-    res.setHeader("Allow", "GET, POST, DELETE");
+  if (req.method !== "GET" && req.method !== "POST" && req.method !== "PUT" && req.method !== "DELETE") {
+    res.setHeader("Allow", "GET, POST, PUT, DELETE");
     return json(res, 405, { error: "Метод не підтримується." });
   }
 
@@ -104,6 +104,26 @@ export default async function handler(req: any, res: any) {
     }
     const name = String(body.name ?? "").trim();
     if (!name || name.length > 160) return json(res, 400, { error: "Вкажи ім’я до 160 символів." });
+    if (req.method === "PUT") {
+      const id = String(body.id ?? "").trim();
+      if (!id) return json(res, 400, { error: "Не вказано клієнта для оновлення." });
+      const values = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:H` });
+      const rows = values.data.values ?? [];
+      const index = rows.findIndex((row) => row[0] === id && row[1] === user.id);
+      if (index < 0) return json(res, 404, { error: "Клієнта не знайдено." });
+      const existing = rows[index];
+      const goal = String(body.goal ?? "").trim();
+      const status = existing[4] || "Активна";
+      const sessions = Math.max(0, Math.floor(Number(body.sessions ?? existing[5] ?? 0) || 0));
+      const next = String(body.next ?? existing[6] ?? "Не заплановано").trim() || "Не заплановано";
+      await sheets.spreadsheets.values.update({
+        spreadsheetId,
+        range: `${TAB_NAME}!C${index + 2}:G${index + 2}`,
+        valueInputOption: "USER_ENTERED",
+        requestBody: { values: [[name, goal, status, sessions, next]] },
+      });
+      return json(res, 200, { client: { id, name, goal: goal || "Мету не вказано", status, sessions, next } });
+    }
     const record = [
       globalThis.crypto.randomUUID(),
       user.id,
