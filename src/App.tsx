@@ -94,7 +94,7 @@ export default function App({ userId }: { userId?: string }) {
   }, [userId]);
 
   useEffect(() => {
-    if (section !== "Клієнти" || !userId || !supabase) return;
+    if ((section !== "Клієнти" && section !== "Огляд") || !userId || !supabase) return;
     let active = true;
     async function loadAttendance() {
       try {
