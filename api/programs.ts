@@ -3,7 +3,7 @@ import { google } from "googleapis";
 
 const env = (globalThis as any).process?.env ?? {};
 const TAB_NAME = "Програми";
-const HEADERS = ["id", "trainer_id", "name", "status", "client_id", "start_date", "end_date", "created_at"];
+const HEADERS = ["id", "trainer_id", "name", "status", "client_id", "start_date", "end_date", "created_at", "description"];
 
 function json(res: any, status: number, body: unknown) {
   res.status(status).setHeader("Content-Type", "application/json; charset=utf-8").end(JSON.stringify(body));
@@ -33,7 +33,7 @@ async function getSheet() {
   const tab = metadata.data.sheets?.find((sheet) => sheet.properties?.title === TAB_NAME);
   if (!tab) {
     await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ addSheet: { properties: { title: TAB_NAME, gridProperties: { frozenRowCount: 1 } } } }] } });
-    await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:H1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
+    await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:I1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
   } else {
     const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:H1` });
     if (!header.data.values?.[0]?.length) await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:H1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
