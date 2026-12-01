@@ -281,3 +281,34 @@ td b{font-weight:700;color:#34374b}
   .attendance-check{min-height:38px;font-size:11px}
   .next-training-input{min-height:40px;font-size:11px;padding:8px 5px}
 }
+
+
+/* Конструктор вправ у тренувальній програмі */
+.program-exercise-builder{display:grid;gap:12px;margin:18px 0;padding:15px;border:1px solid #e9e6f5;border-radius:13px;background:#fbfaff}
+.program-exercise-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.program-exercise-heading h3{margin:0 0 4px;font:800 14px Manrope;color:#343448}
+.program-exercise-heading p{margin:0;color:#85899a;font-size:11px;line-height:1.45}
+.program-exercise-heading>span{display:grid;place-items:center;min-width:28px;height:28px;padding:0 7px;border-radius:9px;background:#eeeaff;color:#6f63c4;font-weight:800;font-size:12px}
+.program-exercise-add{display:flex;gap:8px;align-items:center}
+.program-exercise-add select{flex:1;min-width:0;border:1px solid #e6e3ef;border-radius:9px;background:#fff;padding:11px;color:#48495b;font:500 12px 'DM Sans'}
+.program-exercise-add button{white-space:nowrap}
+.program-exercise-empty{margin:0;padding:10px;border-radius:8px;background:#f2f0fa;color:#77758c;font-size:11px;line-height:1.5}
+.program-exercise-row{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(65px,.7fr));gap:9px;align-items:end;padding:12px;border:1px solid #eceaf4;border-radius:10px;background:#fff}
+.program-exercise-name{display:grid;gap:4px;align-content:start;min-width:0}
+.program-exercise-name b{font-size:12px;color:#38384b;overflow-wrap:anywhere}
+.program-exercise-name small{font-size:10px;color:#9295a3}
+.program-exercise-remove{justify-self:start;padding:3px 0;border:0;background:none;color:#b45c70;font-size:10px;cursor:pointer}
+.program-exercise-row>label{display:grid;gap:5px;color:#85899a;font-size:9px;font-weight:700}
+.program-exercise-row>label input{width:100%;min-width:0;padding:9px 6px;border:1px solid #e8e6f0;border-radius:8px;background:#fff;color:#414254;font:500 12px 'DM Sans'}
+.program-exercise-summary{display:grid;gap:4px;margin:9px 0;color:#73758a;font-size:10px}
+.program-exercise-summary b{color:#7165c4;font-size:11px}
+.program-exercise-summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:600px){
+ .program-exercise-builder{padding:11px;margin:14px 0}
+ .program-exercise-add{align-items:stretch;flex-direction:column}
+ .program-exercise-add button{justify-content:center}
+ .program-exercise-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .program-exercise-name{grid-column:1/-1;padding-bottom:7px;border-bottom:1px solid #f0eef5}
+ .program-exercise-row>label{font-size:9px}
+ .program-exercise-row>label input{font-size:13px;min-height:39px}
+}
