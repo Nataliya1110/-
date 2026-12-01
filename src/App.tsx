@@ -27,6 +27,8 @@ export default function App({ userId }: { userId?: string }) {
   const [clients,setClients] = useState(() => userId ? [] : initialClients);
   const [search,setSearch] = useState("");
   const [newName,setNewName] = useState("");
+  const [newGoal,setNewGoal] = useState("");
+  const [newNext,setNewNext] = useState("");
   const [showForm,setShowForm] = useState(false);
   const [prompt,setPrompt] = useState("");
   const [messages,setMessages] = useState(["Вітаю! Я допоможу аналізувати тренувальні дані та готувати чернетки програм. Наразі це демонстраційний режим."]);
@@ -222,7 +224,7 @@ export default function App({ userId }: { userId?: string }) {
             "Content-Type": "application/json",
             Authorization: `Bearer ${sessionData.session.access_token}`,
           },
-          body: JSON.stringify({ name }),
+          body: JSON.stringify({ name, goal: newGoal.trim(), next: newNext ? new Date(newNext).toLocaleString("uk-UA", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" }) : "Не заплановано" }),
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Не вдалося зберегти клієнта.");
@@ -233,9 +235,9 @@ export default function App({ userId }: { userId?: string }) {
         return;
       }
     } else {
-      setClients(current => [...current,{id:Date.now(),name,goal:"Мету не вказано",status:"Новий",sessions:0,next:"Не заплановано"}]);
+      setClients(current => [...current,{id:Date.now(),name,goal:newGoal.trim()||"Мету не вказано",status:"Новий",sessions:0,next:newNext ? new Date(newNext).toLocaleString("uk-UA", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" }) : "Не заплановано"}]);
     }
-    setNewName("");setShowForm(false);
+    setNewName("");setNewGoal("");setNewNext("");setShowForm(false);
   }
   async function createMetricsTemplate(){
     if (!userId || !supabase) { setTemplateState("error"); setTemplateMessage("Увійди до облікового запису тренера, щоб створити таблицю."); return; }
@@ -344,7 +346,7 @@ export default function App({ userId }: { userId?: string }) {
         {section==="ШІ-помічник"&&<div className="panel chat"><div className="chat-title"><Sparkles/><div><b>FitCoach AI</b><small>Демонстраційний режим</small></div></div><div className="messages">{messages.map((m,i)=><p className={i%2?"user":""} key={i}>{m}</p>)}</div><div className="chat-input"><input value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="Наприклад: склади програму на тиждень..."/><button className="primary" onClick={send}><ArrowUpRight/></button></div><small>ШІ не встановлює діагнози. Перевіряй рекомендації перед призначенням.</small></div>}
       </div>
     </main>
-    {showForm&&<div className="backdrop" onClick={()=>setShowForm(false)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setShowForm(false)}><X/></button><h2>Новий клієнт</h2><p>Додай людину до своєї бази</p><label>Ім’я та прізвище</label><input autoFocus value={newName} onChange={e=>setNewName(e.target.value)} placeholder="Наприклад, Анна Іваненко" onKeyDown={e=>e.key==="Enter"&&addClient()}/><button className="primary" onClick={addClient}>Додати</button></div></div>}
+    {showForm&&<div className="backdrop" onClick={()=>setShowForm(false)}><div className="modal event-modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setShowForm(false)}><X/></button><h2>Новий клієнт</h2><p>Додай основну інформацію до картки клієнта.</p><label>Ім’я та прізвище</label><input autoFocus value={newName} onChange={e=>setNewName(e.target.value)} placeholder="Наприклад, Анна Іваненко"/><label>Мета клієнта</label><input value={newGoal} onChange={e=>setNewGoal(e.target.value)} placeholder="Наприклад, зниження ваги, набір м’язів"/><label>Наступне тренування</label><input type="datetime-local" value={newNext} onChange={e=>setNewNext(e.target.value)}/><small className="field-hint">Якщо тренування ще не заплановано, залиш поле порожнім.</small><button className="primary event-save" onClick={addClient} disabled={!newName.trim()}>Додати клієнта</button></div></div>}
   </div>;
 }
 function localDate(date:Date){const y=date.getFullYear();const m=String(date.getMonth()+1).padStart(2,"0");const d=String(date.getDate()).padStart(2,"0");return y+"-"+m+"-"+d;}
