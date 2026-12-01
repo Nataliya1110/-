@@ -70,6 +70,18 @@ export default function App({ userId }: { userId?: string }) {
   const [exerciseSaving,setExerciseSaving] = useState(false);
   const [exerciseForm,setExerciseForm] = useState({name:"",muscleGroup:"",level:"Початковий",equipment:"Без обладнання",description:""});
   const filtered = useMemo(()=>clients.filter(c=>(c.name+" "+c.goal).toLowerCase().includes(search.toLowerCase())),[clients,search]);
+  // До програми можна додавати як власні вправи тренера, так і вбудовані базові вправи.
+  const availableProgramExercises: Exercise[] = useMemo(() => [
+    ...customExercises,
+    ...exerciseList.map((item, index) => ({
+      id: `builtin_${index}`,
+      name: item[0],
+      muscleGroup: item[1],
+      level: item[2],
+      equipment: item[3],
+      description: "",
+    })),
+  ], [customExercises]);
   useEffect(() => {
     if (!userId || !supabase) return;
     let active = true;
@@ -217,9 +229,9 @@ export default function App({ userId }: { userId?: string }) {
   function addExerciseToProgram() {
     const selectedId = String(selectedProgramExercise).trim();
     if (!selectedId) { setProgramError("Спочатку обери вправу зі списку бібліотеки."); return; }
-    const exercise = customExercises.find(item => String(item.id).trim() === selectedId);
+    const exercise = availableProgramExercises.find(item => String(item.id).trim() === selectedId);
     if (!exercise) {
-      setProgramError(customExercises.length ? "Не вдалося знайти обрану вправу. Онови список і спробуй ще раз." : "Бібліотека вправ порожня. Спочатку додай вправи в розділі «Бібліотека вправ».");
+      setProgramError("Не вдалося знайти обрану вправу. Онови список і спробуй ще раз.");
       return;
     }
     const exerciseId = String(exercise.id);
@@ -523,8 +535,8 @@ export default function App({ userId }: { userId?: string }) {
         </div>}
         {programModal&&<div className="backdrop" onClick={()=>setProgramModal(false)}><div className="modal event-modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setProgramModal(false)}><X/></button><h2>{editingProgram?"Редагувати програму":"Нова тренувальна програма"}</h2><p>Заповни основні параметри та признач клієнта.</p><label>Назва програми</label><input value={programForm.name} onChange={e=>setProgramForm(v=>({...v,name:e.target.value}))} placeholder="Наприклад, Сила та витривалість"/><label>Клієнт</label><select value={programForm.clientId} onChange={e=>setProgramForm(v=>({...v,clientId:e.target.value}))}><option value="">Без призначення</option>{clients.map(client=><option key={client.id} value={String(client.id)}>{client.name}</option>)}</select><label>Статус</label><select value={programForm.status} onChange={e=>setProgramForm(v=>({...v,status:e.target.value}))}><option>Активна</option><option>На паузі</option><option>Завершена</option></select><div className="event-fields"><div><label>Початок</label><input type="date" value={programForm.startDate} onChange={e=>setProgramForm(v=>({...v,startDate:e.target.value}))}/></div><div><label>Завершення</label><input type="date" value={programForm.endDate} onChange={e=>setProgramForm(v=>({...v,endDate:e.target.value}))}/></div></div><div className="program-exercise-builder">
           <div className="program-exercise-heading"><div><h3>Вправи програми</h3><p>Додавай вправи з власної бібліотеки та налаштовуй навантаження.</p></div><span>{programForm.exercises.length}</span></div>
-          <div className="program-exercise-add"><select value={selectedProgramExercise} disabled={exerciseLoading || !customExercises.length} onChange={e=>{setSelectedProgramExercise(e.target.value);setProgramError("");}}><option value="">{exerciseLoading?"Завантажуємо бібліотеку…":customExercises.length?"Обери вправу з бібліотеки":"Бібліотека вправ порожня"}</option>{customExercises.map(exercise=><option key={exercise.id} value={String(exercise.id)}>{exercise.name}{exercise.muscleGroup?" · "+exercise.muscleGroup:""}</option>)}</select><button type="button" className="secondary-action" onClick={addExerciseToProgram} disabled={!selectedProgramExercise || exerciseLoading}><Plus size={15}/> Додати</button></div>
-          {exerciseLoading&&<p className="program-exercise-empty">Завантажуємо вправи з бібліотеки…</p>}{exerciseError&&<div className="inline-feedback error">{exerciseError}</div>}{!exerciseLoading&&!customExercises.length&&<p className="program-exercise-empty">Бібліотека поки порожня. Спочатку додай вправи в розділі «Бібліотека вправ».</p>}
+          <div className="program-exercise-add"><select value={selectedProgramExercise} disabled={exerciseLoading} onChange={e=>{setSelectedProgramExercise(e.target.value);setProgramError("");}}><option value="">{exerciseLoading?"Завантажуємо бібліотеку…":"Оберіть вправу з бібліотеки"}</option>{availableProgramExercises.map(exercise=><option key={exercise.id} value={String(exercise.id)}>{exercise.name}{exercise.muscleGroup?" · "+exercise.muscleGroup:""}</option>)}</select><button type="button" className="secondary-action" onClick={addExerciseToProgram} disabled={!selectedProgramExercise || exerciseLoading}><Plus size={15}/> Додати</button></div>
+          {exerciseLoading&&<p className="program-exercise-empty">Завантажуємо вправи з бібліотеки…</p>}{exerciseError&&<div className="inline-feedback error">{exerciseError}</div>}{!exerciseLoading&&!availableProgramExercises.length&&<p className="program-exercise-empty">Наразі немає доступних вправ.</p>}
           {programForm.exercises.map((item,index)=><div className="program-exercise-row" key={item.exerciseId}><div className="program-exercise-name"><b>{index+1}. {item.name}</b><small>{item.muscleGroup||"Групу м’язів не вказано"}</small><button type="button" className="program-exercise-remove" onClick={()=>setProgramForm(current=>({...current,exercises:current.exercises.filter(ex=>ex.exerciseId!==item.exerciseId)}))}>Видалити</button></div><label>Підходи<input type="number" min="1" max="20" value={item.sets} onChange={e=>updateProgramExercise(item.exerciseId,"sets",e.target.value)}/></label><label>Повторення<input value={item.reps} onChange={e=>updateProgramExercise(item.exerciseId,"reps",e.target.value)} placeholder="12 або 30 с"/></label><label>Відпочинок, с<input type="number" min="0" max="600" value={item.rest} onChange={e=>updateProgramExercise(item.exerciseId,"rest",e.target.value)}/></label></div>)}
         </div><label>Опис та примітки</label><textarea value={programForm.description} onChange={e=>setProgramForm(v=>({...v,description:e.target.value}))} placeholder="Мета, частота тренувань, особливості програми..."/>{programError&&<div className="inline-feedback error">{programError}</div>}<button className="primary event-save" onClick={saveProgram} disabled={programSaving}>{programSaving?<LoaderCircle className="spin"/>:<CheckCircle2 size={16}/>} {programSaving?"Зберігаємо...":"Зберегти програму"}</button></div></div>}
         {section==="Результати"&&<div className="panel"><h2>Динаміка показників</h2><p>Приклад відстеження результатів клієнта</p><div className="chart">{[72.4,71.8,71.2,70.4,69.8,69.2].map((v,i)=><div key={i}><span>{v} кг</span><i style={{height:(v-60)*7}}/><small>{["Лип","Сер","Вер","Жов","Лис","Гру"][i]}</small></div>)}</div><small>Усі значення демонстраційні.</small></div>}
