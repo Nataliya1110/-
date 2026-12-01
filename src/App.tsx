@@ -82,6 +82,7 @@ export default function App({ userId }: { userId?: string }) {
   useEffect(() => {
     if ((section !== "Огляд" && section !== "Програми") || !userId || !supabase) return;
     let active = true;
+    setProgramLoading(true);
     async function loadPrograms() {
       try {
         const { data, error } = await supabase!.auth.getSession();
@@ -89,11 +90,11 @@ export default function App({ userId }: { userId?: string }) {
         const response = await fetch("/api/programs", { headers: { Authorization: `Bearer ${data.session.access_token}` } });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Не вдалося завантажити програми.");
-        if (active) { setPrograms(payload.programs ?? []); setActivePrograms(Number(payload.activeCount ?? 0)); }
+        if (active) { setPrograms(payload.programs ?? []); setActivePrograms(Number(payload.activeCount ?? 0)); setProgramError(""); }
       } catch (error) {
         if (active) { setActivePrograms(null); setProgramError(error instanceof Error ? error.message : "Не вдалося завантажити програми."); }
         console.error(error);
-      }
+      } finally { if (active) setProgramLoading(false); }
     }
     void loadPrograms();
     return () => { active = false; };
@@ -123,18 +124,17 @@ export default function App({ userId }: { userId?: string }) {
     setProgramSaving(true); setProgramError("");
     try {
       const body = { ...programForm, ...(editingProgram ? { id:editingProgram.id } : {}) };
+      let saved:TrainingProgram;
       if (userId && supabase) {
         const payload = await programRequest(editingProgram ? "PUT" : "POST", body);
-        if (editingProgram) setPrograms(current => current.map(item => item.id === editingProgram.id ? payload.program : item));
-        else setPrograms(current => [payload.program, ...current]);
+        saved = payload.program;
       } else {
-        const item:TrainingProgram = { ...body, id:editingProgram?.id ?? String(Date.now()), description:programForm.description };
-        setPrograms(current => editingProgram ? current.map(p => p.id===item.id?item:p) : [item,...current]);
+        saved = { ...body, id:editingProgram?.id ?? String(Date.now()), description:programForm.description };
       }
-      setProgramModal(false);
-      const next = programs.map(p => p.id===editingProgram?.id ? { ...p, ...body } : p);
-      if (!editingProgram && (!userId || !supabase)) next.unshift({ ...body, id:String(Date.now()), description:body.description });
+      const next = editingProgram ? programs.map(p => p.id===saved.id?saved:p) : [saved,...programs];
+      setPrograms(next);
       setActivePrograms(next.filter(p=>p.status==="Активна").length);
+      setProgramModal(false);
     } catch(error) { setProgramError(error instanceof Error?error.message:"Не вдалося зберегти програму."); }
     finally { setProgramSaving(false); }
   }
