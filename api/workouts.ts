@@ -3,7 +3,7 @@ import { google } from "googleapis";
 
 const env = (globalThis as any).process?.env ?? {};
 const TAB_NAME = "Виконання вправ";
-const HEADERS = ["id", "trainer_id", "client_id", "client_name", "program_id", "program_name", "date", "exercise_id", "exercise_name", "planned_sets", "actual_sets", "planned_reps", "rest_seconds", "recorded_at"];
+const HEADERS = ["id", "trainer_id", "client_id", "client_name", "program_id", "program_name", "date", "exercise_id", "exercise_name", "planned_sets", "actual_sets", "planned_reps", "rest_seconds", "recorded_at", "workout_id"];
 
 function json(res: any, status: number, body: unknown) {
   res.status(status).setHeader("Content-Type", "application/json; charset=utf-8").end(JSON.stringify(body));
@@ -30,70 +30,139 @@ async function getSheets() {
   const auth = new google.auth.JWT({ email, key: privateKey, scopes: ["https://www.googleapis.com/auth/spreadsheets"] });
   const sheets = google.sheets({ version: "v4", auth });
   const metadata = await sheets.spreadsheets.get({ spreadsheetId });
-  let tab = metadata.data.sheets?.find((sheet) => sheet.properties?.title === TAB_NAME);
+  const tab = metadata.data.sheets?.find((sheet) => sheet.properties?.title === TAB_NAME);
   if (!tab) {
     await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ addSheet: { properties: { title: TAB_NAME, gridProperties: { frozenRowCount: 1 } } } }] } });
-    await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:N1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
+    await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:O1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
   } else {
-    const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:N1` });
+    const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:O1` });
     if (!header.data.values?.[0]?.length) {
-      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:N1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
+      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:O1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
+    } else if (header.data.values[0].length < HEADERS.length) {
+      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!O1`, valueInputOption: "RAW", requestBody: { values: [[HEADERS[14]]] } });
     }
   }
   return { sheets, spreadsheetId };
 }
 
 export default async function handler(req: any, res: any) {
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
+  if (req.method !== "GET" && req.method !== "POST") {
+    res.setHeader("Allow", "GET, POST");
     return json(res, 405, { error: "Метод не підтримується." });
   }
   const user = await authenticate(req);
   if (!user) return json(res, 401, { error: "Потрібно увійти до FitCoach Studio." });
 
   try {
+    const { sheets, spreadsheetId } = await getSheets();
+
+    if (req.method === "GET") {
+      const clientId = String(req.query?.clientId ?? "").trim();
+      const result = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:O` });
+      const rows = (result.data.values ?? []).filter((row: any[]) =>
+        String(row[1] ?? "") === user.id && (!clientId || String(row[2] ?? "") === clientId)
+      );
+      const groups = new Map<string, any>();
+      for (const row of rows) {
+        // Legacy records without workout_id are grouped by client, program and date.
+        const workoutId = String(row[14] ?? "") || `${row[2]}|${row[4]}|${row[6]}`;
+        if (!groups.has(workoutId)) {
+          groups.set(workoutId, {
+            id: workoutId,
+            date: String(row[6] ?? ""),
+            programId: String(row[4] ?? ""),
+            programName: String(row[5] ?? ""),
+            exercises: [],
+            totalPlannedSets: 0,
+            totalActualSets: 0,
+          });
+        }
+        const workout = groups.get(workoutId);
+        const exercise = {
+          exerciseId: String(row[7] ?? ""),
+          exerciseName: String(row[8] ?? ""),
+          plannedSets: Number(row[9] ?? 0),
+          actualSets: Number(row[10] ?? 0),
+          plannedReps: String(row[11] ?? ""),
+          restSeconds: String(row[12] ?? ""),
+        };
+        workout.exercises.push(exercise);
+        workout.totalPlannedSets += exercise.plannedSets;
+        workout.totalActualSets += exercise.actualSets;
+      }
+      const workouts = Array.from(groups.values()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      return json(res, 200, { workouts });
+    }
+
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body ?? {};
     const clientId = String(body.clientId ?? "").trim();
     const programId = String(body.programId ?? "").trim();
     const date = String(body.date ?? "");
     const exercises = Array.isArray(body.exercises) ? body.exercises : [];
-    if (!clientId || !programId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !exercises.length || exercises.length > 100) {
+    if (!clientId || !programId || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !exercises.length || exercises.length > 100) {
       return json(res, 400, { error: "Перевір клієнта, програму, дату та список вправ." });
     }
 
-    const { sheets, spreadsheetId } = await getSheets();
     const [clientsResponse, programsResponse] = await Promise.all([
       sheets.spreadsheets.values.get({ spreadsheetId, range: "Клієнти!A2:I" }),
       sheets.spreadsheets.values.get({ spreadsheetId, range: "Програми!A2:J" }),
     ]);
-    const clientRow = (clientsResponse.data.values ?? []).find((row: any[]) => String(row[0] ?? "") === clientId && String(row[1] ?? "") === user.id);
+    const clientRow = (clientsResponse.data.values ?? []).find((row: any[]) =>
+      String(row[0] ?? "") === clientId && String(row[1] ?? "") === user.id
+    );
     if (!clientRow) return json(res, 404, { error: "Клієнта не знайдено." });
-    if (String(clientRow[8] ?? "") !== programId) return json(res, 403, { error: "Ця програма зараз не призначена обраному клієнту." });
-    const programRow = (programsResponse.data.values ?? []).find((row: any[]) => String(row[0] ?? "") === programId && String(row[1] ?? "") === user.id);
+    if (String(clientRow[8] ?? "") !== programId) {
+      return json(res, 403, { error: "Ця програма зараз не призначена обраному клієнту." });
+    }
+    const programRow = (programsResponse.data.values ?? []).find((row: any[]) =>
+      String(row[0] ?? "") === programId && String(row[1] ?? "") === user.id
+    );
     if (!programRow) return json(res, 404, { error: "Програму не знайдено." });
 
-    const programExercises = (() => { try { const parsed = JSON.parse(String(programRow[9] ?? "[]")); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })();
+    const programExercises = (() => {
+      try {
+        const parsed = JSON.parse(String(programRow[9] ?? "[]"));
+        return Array.isArray(parsed) ? parsed : [];
+      } catch { return []; }
+    })();
+    const workoutId = globalThis.crypto.randomUUID();
     const rows = exercises.map((item: any) => {
       const exerciseId = String(item.exerciseId ?? "");
       const planned = Math.max(0, Math.min(50, Math.floor(Number(item.plannedSets) || 0)));
       const actual = Number(item.actualSets);
       const plannedExercise = programExercises.find((exercise: any) => String(exercise.exerciseId ?? "") === exerciseId);
-      if (!plannedExercise || !Number.isInteger(actual) || actual < 0 || actual > 50) throw new Error("Некоректна кількість підходів або вправа відсутня у програмі.");
+      if (!plannedExercise || !Number.isInteger(actual) || actual < 0 || actual > 50) {
+        throw new Error("Некоректна кількість підходів або вправа відсутня у програмі.");
+      }
       return [
         globalThis.crypto.randomUUID(), user.id, clientId, String(clientRow[2] ?? ""),
         programId, String(programRow[2] ?? ""), date, exerciseId,
         String(plannedExercise.name ?? item.name ?? ""), planned, actual,
-        String(plannedExercise.reps ?? ""), String(plannedExercise.rest ?? ""), new Date().toISOString(),
+        String(plannedExercise.reps ?? ""), String(plannedExercise.rest ?? ""),
+        new Date().toISOString(), workoutId,
       ];
     });
     await sheets.spreadsheets.values.append({
-      spreadsheetId, range: `${TAB_NAME}!A:N`, valueInputOption: "USER_ENTERED",
-      insertDataOption: "INSERT_ROWS", requestBody: { values: rows },
+      spreadsheetId,
+      range: `${TAB_NAME}!A:O`,
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: { values: rows },
     });
-    return json(res, 201, { success: true, savedExercises: rows.length, clientName: String(clientRow[2] ?? ""), programName: String(programRow[2] ?? "") });
+    return json(res, 201, {
+      success: true,
+      savedExercises: rows.length,
+      clientName: String(clientRow[2] ?? ""),
+      programName: String(programRow[2] ?? ""),
+      workoutId,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Невідома помилка.";
     console.error("FitCoach workout log error:", message);
-    return json(res, 500, { error: message === "Некоректна кількість підходів або вправа відсутня у програмі." ? message : "Не вдалося зберегти виконання тренування у Google Sheets." });
+    return json(res, 500, {
+      error: message === "Некоректна кількість підходів або вправа відсутня у програмі."
+        ? message
+        : "Не вдалося виконати операцію з результатами у Google Sheets.",
+    });
   }
 }
