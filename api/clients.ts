@@ -3,7 +3,7 @@ import { google } from "googleapis";
 
 const env = (globalThis as any).process?.env ?? {};
 const TAB_NAME = "Клієнти";
-const HEADERS = ["id", "trainer_id", "name", "goal", "status", "sessions", "next", "created_at"];
+const HEADERS = ["id", "trainer_id", "name", "goal", "status", "sessions", "next", "created_at", "program_id"];
 
 function json(res: any, status: number, body: unknown) {
   res.status(status).setHeader("Content-Type", "application/json; charset=utf-8").end(JSON.stringify(body));
@@ -43,13 +43,20 @@ async function getSheets() {
     });
     sheet = created.data.replies?.[0]?.addSheet;
   }
-  const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:H1` });
+  const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:I1` });
   if (!header.data.values?.[0]?.length) {
     await sheets.spreadsheets.values.update({
       spreadsheetId,
-      range: `${TAB_NAME}!A1:H1`,
+      range: `${TAB_NAME}!A1:I1`,
       valueInputOption: "RAW",
       requestBody: { values: [HEADERS] },
+    });
+  } else if ((header.data.values[0] ?? []).length < HEADERS.length) {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId,
+      range: `${TAB_NAME}!I1`,
+      valueInputOption: "RAW",
+      requestBody: { values: [[HEADERS[8]]] },
     });
   }
   return { sheets, spreadsheetId };
@@ -69,7 +76,7 @@ export default async function handler(req: any, res: any) {
     if (req.method === "GET") {
       const result = await sheets.spreadsheets.values.get({
         spreadsheetId,
-        range: `${TAB_NAME}!A2:H`,
+        range: `${TAB_NAME}!A2:I`,
       });
       const clients = (result.data.values ?? [])
         .filter((row) => row[1] === user.id)
@@ -80,6 +87,7 @@ export default async function handler(req: any, res: any) {
           status: row[4] || "Активна",
           sessions: Number(row[5] ?? 0),
           next: row[6] || "Не заплановано",
+          programId: row[8] || "",
         }));
       return json(res, 200, { clients });
     }
@@ -116,13 +124,27 @@ export default async function handler(req: any, res: any) {
       const status = existing[4] || "Активна";
       const sessions = Math.max(0, Math.floor(Number(body.sessions ?? existing[5] ?? 0) || 0));
       const next = String(body.next ?? existing[6] ?? "Не заплановано").trim() || "Не заплановано";
+      let programId = String(body.programId ?? existing[8] ?? "").trim();
+      if (Object.prototype.hasOwnProperty.call(body, "programId") && programId) {
+        const programsResponse = await sheets.spreadsheets.values.get({ spreadsheetId, range: "Програми!A2:J" });
+        const ownedProgram = (programsResponse.data.values ?? []).some((row: any[]) => String(row[0] ?? "") === programId && String(row[1] ?? "") === user.id);
+        if (!ownedProgram) return json(res, 400, { error: "Обрану програму не знайдено у твоїй бібліотеці." });
+      }
       await sheets.spreadsheets.values.update({
         spreadsheetId,
         range: `${TAB_NAME}!C${index + 2}:G${index + 2}`,
         valueInputOption: "USER_ENTERED",
         requestBody: { values: [[name, goal, status, sessions, next]] },
       });
-      return json(res, 200, { client: { id, name, goal: goal || "Мету не вказано", status, sessions, next } });
+      if (Object.prototype.hasOwnProperty.call(body, "programId")) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId,
+          range: `${TAB_NAME}!I${index + 2}`,
+          valueInputOption: "RAW",
+          requestBody: { values: [[programId]] },
+        });
+      }
+      return json(res, 200, { client: { id, name, goal: goal || "Мету не вказано", status, sessions, next, programId } });
     }
     const record = [
       globalThis.crypto.randomUUID(),
@@ -133,16 +155,17 @@ export default async function handler(req: any, res: any) {
       0,
       String(body.next ?? "Не заплановано").trim() || "Не заплановано",
       new Date().toISOString(),
+      "",
     ];
     await sheets.spreadsheets.values.append({
       spreadsheetId,
-      range: `${TAB_NAME}!A:H`,
+      range: `${TAB_NAME}!A:I`,
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
       requestBody: { values: [record] },
     });
     return json(res, 201, {
-      client: { id: record[0], name, goal: record[3] || "Мету не вказано", status: "Активна", sessions: 0, next: record[6] },
+      client: { id: record[0], name, goal: record[3] || "Мету не вказано", status: "Активна", sessions: 0, next: record[6], programId: "" },
     });
   } catch (error) {
     console.error("FitCoach Sheets API error:", error instanceof Error ? error.message : "Unknown error");
