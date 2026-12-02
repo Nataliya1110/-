@@ -115,7 +115,7 @@ export default async function handler(req: any, res: any) {
     if (req.method === "PUT") {
       const id = String(body.id ?? "").trim();
       if (!id) return json(res, 400, { error: "Не вказано клієнта для оновлення." });
-      const values = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:H` });
+      const values = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:I` });
       const rows = values.data.values ?? [];
       const index = rows.findIndex((row) => row[0] === id && row[1] === user.id);
       if (index < 0) return json(res, 404, { error: "Клієнта не знайдено." });
