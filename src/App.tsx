@@ -8,6 +8,8 @@ type CalendarEvent = { id: string; clientId: string; clientName: string; title: 
 type ProgramExercise = { exerciseId: string; name: string; muscleGroup: string; sets: string; reps: string; rest: string };
 type TrainingProgram = { id: string; name: string; status: string; clientId: string; startDate: string; endDate: string; description: string; exercises: ProgramExercise[] };
 type Exercise = { id: string; name: string; muscleGroup: string; level: string; equipment: string; description: string };
+type WorkoutHistoryExercise = { exerciseId: string; exerciseName: string; plannedSets: number; actualSets: number; plannedReps: string; restSeconds: string };
+type WorkoutHistory = { id: string; date: string; programId: string; programName: string; exercises: WorkoutHistoryExercise[]; totalPlannedSets: number; totalActualSets: number };
 const initialClients: Client[] = [
   { id: 1, name: "Анна Коваленко", goal: "Сила та тонус", status: "Активна", sessions: 18, next: "Сьогодні, 18:00" },
   { id: 2, name: "Марія Бондар", goal: "Зниження ваги", status: "Активна", sessions: 12, next: "Завтра, 10:00" },
@@ -46,6 +48,10 @@ export default function App({ userId }: { userId?: string }) {
   const [messages,setMessages] = useState(["Вітаю! Я допоможу аналізувати тренувальні дані та готувати чернетки програм. Наразі це демонстраційний режим."]);
   const [mobile,setMobile] = useState(false);
   const [selectedMetricsClient,setSelectedMetricsClient] = useState("");
+  const [resultsClientId,setResultsClientId] = useState("");
+  const [workoutHistory,setWorkoutHistory] = useState<WorkoutHistory[]>([]);
+  const [resultsLoading,setResultsLoading] = useState(false);
+  const [resultsError,setResultsError] = useState("");
   const [templateState,setTemplateState] = useState<"idle"|"loading"|"ready"|"error">("idle");
   const [templateMessage,setTemplateMessage] = useState("");
   const [clientSheetState,setClientSheetState] = useState<"idle"|"loading"|"ready"|"error">("idle");
@@ -149,7 +155,7 @@ export default function App({ userId }: { userId?: string }) {
   }, [section, userId]);
 
   useEffect(() => {
-    if ((section !== "Огляд" && section !== "Програми" && section !== "Клієнти") || !userId || !supabase) return;
+    if ((section !== "Огляд" && section !== "Програми" && section !== "Клієнти" && section !== "Результати") || !userId || !supabase) return;
     let active = true;
     setProgramLoading(true);
     async function loadPrograms() {
@@ -168,6 +174,34 @@ export default function App({ userId }: { userId?: string }) {
     void loadPrograms();
     return () => { active = false; };
   }, [section, userId]);
+
+  useEffect(() => {
+    if (section !== "Результати" || !userId || !supabase || !resultsClientId) {
+      if (section === "Результати" && !resultsClientId) setWorkoutHistory([]);
+      return;
+    }
+    let active = true;
+    setResultsLoading(true);
+    setResultsError("");
+    async function loadWorkoutHistory() {
+      try {
+        const { data, error } = await supabase!.auth.getSession();
+        if (error || !data.session?.access_token) throw new Error("Сесія завершилася. Увійди повторно.");
+        const response = await fetch("/api/workouts?clientId=" + encodeURIComponent(resultsClientId), {
+          headers: { Authorization: `Bearer ${data.session.access_token}` },
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Не вдалося завантажити результати клієнта.");
+        if (active) setWorkoutHistory(payload.workouts ?? []);
+      } catch (error) {
+        if (active) setResultsError(error instanceof Error ? error.message : "Помилка завантаження результатів.");
+      } finally {
+        if (active) setResultsLoading(false);
+      }
+    }
+    void loadWorkoutHistory();
+    return () => { active = false; };
+  }, [section, userId, resultsClientId]);
 
   async function exerciseRequest(method:string, body?:any) {
     if (!userId || !supabase) throw new Error("Увійди до облікового запису тренера.");
@@ -607,7 +641,32 @@ export default function App({ userId }: { userId?: string }) {
           {exerciseLoading&&<p className="program-exercise-empty">Завантажуємо вправи з бібліотеки…</p>}{exerciseError&&<div className="inline-feedback error">{exerciseError}</div>}{!exerciseLoading&&!availableProgramExercises.length&&<p className="program-exercise-empty">Наразі немає доступних вправ.</p>}
           {programForm.exercises.map((item,index)=><div className="program-exercise-row" key={item.exerciseId}><div className="program-exercise-name"><b>{index+1}. {item.name}</b><small>{item.muscleGroup||"Групу м’язів не вказано"}</small><button type="button" className="program-exercise-remove" onClick={()=>setProgramForm(current=>({...current,exercises:current.exercises.filter(ex=>ex.exerciseId!==item.exerciseId)}))}>Видалити</button></div><label>Підходи<input type="number" min="1" max="20" value={item.sets} onChange={e=>updateProgramExercise(item.exerciseId,"sets",e.target.value)}/></label><label>Повторення<input value={item.reps} onChange={e=>updateProgramExercise(item.exerciseId,"reps",e.target.value)} placeholder="12 або 30 с"/></label><label>Відпочинок, с<input type="number" min="0" max="600" value={item.rest} onChange={e=>updateProgramExercise(item.exerciseId,"rest",e.target.value)}/></label></div>)}
         </div><label>Опис та примітки</label><textarea value={programForm.description} onChange={e=>setProgramForm(v=>({...v,description:e.target.value}))} placeholder="Мета, частота тренувань, особливості програми..."/>{programError&&<div className="inline-feedback error">{programError}</div>}<button className="primary event-save" onClick={saveProgram} disabled={programSaving}>{programSaving?<LoaderCircle className="spin"/>:<CheckCircle2 size={16}/>} {programSaving?"Зберігаємо...":"Зберегти програму"}</button></div></div>}
-        {section==="Результати"&&<div className="panel"><h2>Динаміка показників</h2><p>Приклад відстеження результатів клієнта</p><div className="chart">{[72.4,71.8,71.2,70.4,69.8,69.2].map((v,i)=><div key={i}><span>{v} кг</span><i style={{height:(v-60)*7}}/><small>{["Лип","Сер","Вер","Жов","Лис","Гру"][i]}</small></div>)}</div><small>Усі значення демонстраційні.</small></div>}
+        {section==="Результати"&&<div className="results-workspace">
+          <div className="panel results-toolbar">
+            <div><h2>Результати тренувань</h2><p>Обери клієнта, щоб переглянути всі зафіксовані заняття та виконані програми.</p></div>
+            <label htmlFor="results-client">Клієнт
+              <select id="results-client" value={resultsClientId} onChange={e=>setResultsClientId(e.target.value)}>
+                <option value="">Оберіть клієнта</option>{clients.map(client=><option key={client.id} value={String(client.id)}>{client.name}</option>)}
+              </select>
+            </label>
+          </div>
+          {resultsError&&<div className="inline-feedback error"><CircleAlert size={15}/>{resultsError}</div>}
+          {!resultsClientId&&<div className="panel results-empty"><Users size={25}/><b>Оберіть клієнта</b><p>Після вибору тут з’явиться історія його фактично виконаних тренувань.</p></div>}
+          {resultsClientId&&resultsLoading&&<div className="calendar-loading"><LoaderCircle className="spin"/> Завантажуємо результати клієнта…</div>}
+          {resultsClientId&&!resultsLoading&&!resultsError&&<div className="results-summary">
+            <div className="results-stat"><small>ЗАФІКСОВАНО ЗАНЯТЬ</small><b>{workoutHistory.length}</b></div>
+            <div className="results-stat"><small>ВИКОНАНО ПІДХОДІВ</small><b>{workoutHistory.reduce((sum,item)=>sum+item.totalActualSets,0)}</b></div>
+            <div className="results-stat"><small>ПРОГРАМ У ІСТОРІЇ</small><b>{new Set(workoutHistory.map(item=>item.programId)).size}</b></div>
+          </div>}
+          {resultsClientId&&!resultsLoading&&!resultsError&&!workoutHistory.length&&<div className="panel results-empty"><TrendingUp size={25}/><b>Поки немає зафіксованих результатів</b><p>Запиши фактичне виконання тренування у вкладці «Клієнти» — після цього воно з’явиться тут.</p></div>}
+          {resultsClientId&&!resultsLoading&&!resultsError&&workoutHistory.length>0&&<div className="results-history">
+            <div className="results-history-heading"><h3>Виконані тренування та програми</h3><span>{workoutHistory.length} записів</span></div>
+            {workoutHistory.map(workout=><article className="panel results-workout-card" key={workout.id}>
+              <div className="results-workout-top"><div><small>{new Date(workout.date+"T12:00:00").toLocaleDateString("uk-UA",{day:"numeric",month:"long",year:"numeric"})}</small><h3>{workout.programName}</h3></div><span>{workout.totalActualSets}/{workout.totalPlannedSets} підходів</span></div>
+              <div className="results-exercises">{workout.exercises.map((exercise,index)=><div className="results-exercise" key={exercise.exerciseId+"-"+index}><div><b>{exercise.exerciseName}</b><small>План: {exercise.plannedSets} підходи × {exercise.plannedReps||"—"} повторень</small></div><strong>{exercise.actualSets} / {exercise.plannedSets}</strong></div>)}</div>
+            </article>)}
+          </div>}
+        </div>}
         {section==="Календар"&&<div className="panel calendar-panel">
           <div className="calendar-toolbar"><div><h2>{weekDates(calendarWeek)[0].toLocaleDateString("uk-UA",{month:"long",year:"numeric"})}</h2><p>{userId?"Розклад зберігається у Google Sheets":"Демо-календар · зміни лише в поточній сесії"}</p></div><div className="calendar-actions"><button className="calendar-icon-button" onClick={()=>setCalendarWeek(v=>v-1)} aria-label="Попередній тиждень"><ChevronLeft size={17}/></button><button className="calendar-today" onClick={()=>setCalendarWeek(0)}>Сьогодні</button><button className="calendar-icon-button" onClick={()=>setCalendarWeek(v=>v+1)} aria-label="Наступний тиждень"><ChevronRight size={17}/></button><button className="primary" onClick={()=>openNewEvent()}><Plus size={16}/> Додати тренування</button></div></div>
           {calendarError&&<div className="inline-feedback error"><CircleAlert size={15}/>{calendarError}</div>}
