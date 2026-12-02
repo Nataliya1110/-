@@ -3,7 +3,7 @@ import { google } from "googleapis";
 
 const env = (globalThis as any).process?.env ?? {};
 const TAB_NAME = "Виконання вправ";
-const HEADERS = ["id", "trainer_id", "client_id", "client_name", "program_id", "program_name", "date", "exercise_id", "exercise_name", "planned_sets", "actual_sets", "planned_reps", "rest_seconds", "recorded_at", "workout_id"];
+const HEADERS = ["id", "trainer_id", "client_id", "client_name", "program_id", "program_name", "date", "exercise_id", "exercise_name", "planned_sets", "actual_sets", "planned_reps", "rest_seconds", "recorded_at", "workout_id", "actual_reps_json", "actual_weights_json"];
 
 function json(res: any, status: number, body: unknown) {
   res.status(status).setHeader("Content-Type", "application/json; charset=utf-8").end(JSON.stringify(body));
@@ -33,13 +33,13 @@ async function getSheets() {
   const tab = metadata.data.sheets?.find((sheet) => sheet.properties?.title === TAB_NAME);
   if (!tab) {
     await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ addSheet: { properties: { title: TAB_NAME, gridProperties: { frozenRowCount: 1 } } } }] } });
-    await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:O1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
+    await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:Q1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
   } else {
-    const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:O1` });
+    const header = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A1:Q1` });
     if (!header.data.values?.[0]?.length) {
-      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:O1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
+      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!A1:Q1`, valueInputOption: "RAW", requestBody: { values: [HEADERS] } });
     } else if (header.data.values[0].length < HEADERS.length) {
-      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!O1`, valueInputOption: "RAW", requestBody: { values: [[HEADERS[14]]] } });
+      await sheets.spreadsheets.values.update({ spreadsheetId, range: `${TAB_NAME}!P1:Q1`, valueInputOption: "RAW", requestBody: { values: [[HEADERS[15], HEADERS[16]]] } });
     }
   }
   return { sheets, spreadsheetId };
@@ -58,7 +58,7 @@ export default async function handler(req: any, res: any) {
 
     if (req.method === "GET") {
       const clientId = String(req.query?.clientId ?? "").trim();
-      const result = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:O` });
+      const result = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${TAB_NAME}!A2:Q` });
       const rows = (result.data.values ?? []).filter((row: any[]) =>
         String(row[1] ?? "") === user.id && (!clientId || String(row[2] ?? "") === clientId)
       );
@@ -75,6 +75,7 @@ export default async function handler(req: any, res: any) {
             exercises: [],
             totalPlannedSets: 0,
             totalActualSets: 0,
+            totalActualReps: 0,
           });
         }
         const workout = groups.get(workoutId);
@@ -85,10 +86,22 @@ export default async function handler(req: any, res: any) {
           actualSets: Number(row[10] ?? 0),
           plannedReps: String(row[11] ?? ""),
           restSeconds: String(row[12] ?? ""),
+          setDetails: (() => {
+            try {
+              const reps = JSON.parse(String(row[15] ?? "[]"));
+              const weights = JSON.parse(String(row[16] ?? "[]"));
+              const count = Math.max(Array.isArray(reps) ? reps.length : 0, Array.isArray(weights) ? weights.length : 0);
+              return Array.from({ length: count }, (_, index) => ({
+                reps: Number(Array.isArray(reps) ? reps[index] ?? 0 : 0),
+                weight: Number(Array.isArray(weights) ? weights[index] ?? 0 : 0),
+              }));
+            } catch { return []; }
+          })(),
         };
         workout.exercises.push(exercise);
         workout.totalPlannedSets += exercise.plannedSets;
         workout.totalActualSets += exercise.actualSets;
+        workout.totalActualReps += exercise.setDetails.reduce((sum: number, set: any) => sum + (Number(set.reps) || 0), 0);
       }
       const workouts = Array.from(groups.values()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
       return json(res, 200, { workouts });
@@ -130,6 +143,11 @@ export default async function handler(req: any, res: any) {
       const exerciseId = String(item.exerciseId ?? "");
       const planned = Math.max(0, Math.min(50, Math.floor(Number(item.plannedSets) || 0)));
       const actual = Number(item.actualSets);
+      const setDetails = Array.isArray(item.setDetails) ? item.setDetails.slice(0, 50) : [];
+      if (setDetails.length !== actual || setDetails.some((set: any) =>
+        !Number.isInteger(Number(set.reps)) || Number(set.reps) < 0 || Number(set.reps) > 500 ||
+        !Number.isFinite(Number(set.weight)) || Number(set.weight) < 0 || Number(set.weight) > 1000
+      )) throw new Error("Перевір кількість повторень і вагу для кожного підходу.");
       const plannedExercise = programExercises.find((exercise: any) => String(exercise.exerciseId ?? "") === exerciseId);
       if (!plannedExercise || !Number.isInteger(actual) || actual < 0 || actual > 50) {
         throw new Error("Некоректна кількість підходів або вправа відсутня у програмі.");
@@ -140,11 +158,13 @@ export default async function handler(req: any, res: any) {
         String(plannedExercise.name ?? item.name ?? ""), planned, actual,
         String(plannedExercise.reps ?? ""), String(plannedExercise.rest ?? ""),
         new Date().toISOString(), workoutId,
+        JSON.stringify(setDetails.map((set: any) => Number(set.reps))),
+        JSON.stringify(setDetails.map((set: any) => Number(set.weight))),
       ];
     });
     await sheets.spreadsheets.values.append({
       spreadsheetId,
-      range: `${TAB_NAME}!A:O`,
+      range: `${TAB_NAME}!A:Q`,
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
       requestBody: { values: rows },
@@ -160,7 +180,7 @@ export default async function handler(req: any, res: any) {
     const message = error instanceof Error ? error.message : "Невідома помилка.";
     console.error("FitCoach workout log error:", message);
     return json(res, 500, {
-      error: message === "Некоректна кількість підходів або вправа відсутня у програмі."
+      error: message === "Некоректна кількість підходів або вправа відсутня у програмі." || message === "Перевір кількість повторень і вагу для кожного підходу."
         ? message
         : "Не вдалося виконати операцію з результатами у Google Sheets.",
     });
