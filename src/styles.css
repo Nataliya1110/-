@@ -592,3 +592,32 @@ td b{color:#1c2d3f}
   .mobile-close{min-width:40px;min-height:40px;margin-left:auto;align-items:center;justify-content:center;touch-action:manipulation}
   .mobile-menu{min-width:44px;min-height:44px;align-items:center;justify-content:center;touch-action:manipulation}
 }
+
+
+/* Accessible click targets for dashboard metrics and client cards */
+.stat-action{
+  width:100%;
+  display:block;
+  text-align:left;
+  color:inherit;
+  font:inherit;
+  cursor:pointer;
+  appearance:none;
+  -webkit-appearance:none;
+  touch-action:manipulation;
+}
+.stat-action:focus-visible,.client-name-button:focus-visible{
+  outline:3px solid rgba(121,107,220,.45);
+  outline-offset:3px;
+}
+.client-name-button{
+  border:0;
+  padding:4px 0;
+  background:transparent;
+  color:inherit;
+  font:600 11px 'DM Sans';
+  text-align:left;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+.client-name-button:hover{color:#796bdc;text-decoration:underline}
