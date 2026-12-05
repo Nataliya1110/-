@@ -621,3 +621,45 @@ td b{color:#1c2d3f}
   touch-action:manipulation;
 }
 .client-name-button:hover{color:#796bdc;text-decoration:underline}
+
+
+/* Mobile readability: stronger contrast and clearer typography */
+@media(max-width:700px){
+  body{color:#172638}
+  header{color:#435367;font-weight:700}
+  header b{color:#142337}
+  .page-title p{color:#e0e7ed;font-weight:600}
+  .page-title small{font-weight:900}
+  .panel h2,.panel h3,.program-card h2{color:#142337;font-weight:800}
+  .panel p,.panel-head p,.panel>p{color:#526274;font-weight:600}
+  .stat span{color:#34475a;font-size:12px;font-weight:800}
+  .stat strong{color:#102237;font-weight:900}
+  .stat small{color:#536579;font-size:11px;font-weight:600;line-height:1.4}
+  table{font-size:12px}
+  th{color:#435568;font-size:10px;font-weight:900}
+  td{color:#34475a;font-weight:600}
+  td b,.client-table td:first-child b{color:#142337;font-weight:800}
+  .client-table td:before{color:#526579;font-size:10px;font-weight:900}
+  .client-name-button{color:#142337;font-size:13px;font-weight:800}
+  .next-training-input{color:#142337;font-size:13px;font-weight:700;border-color:#cbd6df;background:#fff}
+  .next-training-input::placeholder{color:#68798a;opacity:1}
+  .attendance-check{color:#34475a;font-size:12px;font-weight:700}
+  .calendar-toolbar h2,.calendar-day-heading b{color:#142337;font-weight:800}
+  .calendar-toolbar p,.calendar-foot{color:#526579;font-size:11px;font-weight:600}
+  .calendar-day-heading small{color:#43576b;font-weight:800}
+  .calendar-event b{color:#263f20;font-size:11px;font-weight:800}
+  .calendar-event small{color:#435a32;font-size:10px;font-weight:600}
+  .calendar-empty,.calendar-loading{color:#435568;font-size:12px;font-weight:600}
+  .program-exercise-heading p,.program-exercise-name small{color:#526579;font-weight:600}
+  .program-exercise-row>label{color:#435568;font-size:10px;font-weight:800}
+  .program-exercise-row>label input,.program-exercise-add select{color:#172638;font-weight:700}
+  .results-empty,.results-exercise small,.results-set-details span{color:#526579;font-weight:600}
+  .results-history-heading span,.results-workout-top>span{color:#435568;font-weight:700}
+  .results-workout-top small{color:#526579;font-weight:700}
+  .modal p,.modal label{color:#435568;font-weight:700}
+  .modal input,.event-modal select,.event-modal textarea,.event-modal input{color:#172638;font-weight:600;font-size:13px}
+  .secondary-action{color:#405c22;font-weight:800}
+  .link{color:#42691d;font-weight:800}
+  .field-hint,.inline-feedback{font-size:11px;font-weight:600}
+  .status,.connected-pill,.pending-pill{font-weight:800}
+}
