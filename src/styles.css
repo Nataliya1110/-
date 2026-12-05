@@ -571,3 +571,24 @@ td b{color:#1c2d3f}
 .results-set-details{display:grid;flex:1 0 100%;gap:3px;margin-top:0;padding-left:2px}
 .results-set-details span{font-size:12px;color:var(--muted,#7b8794)}
 @media(max-width:560px){.workout-exercise-heading{align-items:stretch;flex-direction:column}.workout-exercise-heading>label{min-width:0}.workout-set-header,.workout-set-input-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.workout-set-grid{padding:9px}}
+
+
+/* Mobile navigation: keep every section reachable on short phone screens */
+@media (max-width:700px){
+  .sidebar{
+    height:100vh;
+    height:100dvh;
+    overflow-y:auto;
+    overflow-x:hidden;
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+    padding-top:max(18px, env(safe-area-inset-top));
+    padding-bottom:max(22px, env(safe-area-inset-bottom));
+    touch-action:pan-y;
+  }
+  .sidebar>*{flex-shrink:0}
+  .sidebar-help{margin-top:18px}
+  .nav{min-height:44px;padding:12px 10px;touch-action:manipulation}
+  .mobile-close{min-width:40px;min-height:40px;margin-left:auto;align-items:center;justify-content:center;touch-action:manipulation}
+  .mobile-menu{min-width:44px;min-height:44px;align-items:center;justify-content:center;touch-action:manipulation}
+}
