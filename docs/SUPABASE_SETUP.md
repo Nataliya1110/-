@@ -46,3 +46,23 @@
 - Поки Supabase не створено й не налаштовано у Vercel, сайт працює в демонстраційному режимі. Демо-записи не є постійною базою.
 - Не завантажуйте реальні дані клієнтів до перевірки ізоляції доступу.
 - Google Sheets — окрема інтеграція; її service account key залишається тільки на серверній стороні Vercel.
+
+## 5. Налаштувати вхід через Google (і GitHub за бажанням)
+
+Кнопки OAuth уже є в інтерфейсі FitCoach Studio. Щоб вони працювали, увімкни провайдери в Supabase:
+
+### Google
+1. У Google Cloud Console створи OAuth Client ID типу **Web application**.
+2. У **Authorized JavaScript origins** додай `https://fitcoach-studio.vercel.app`.
+3. У **Authorized redirect URIs** додай callback URL, який показує Supabase у **Authentication → Providers → Google** (зазвичай `https://<project-ref>.supabase.co/auth/v1/callback`).
+4. У Supabase відкрий **Authentication → Providers → Google**, увімкни Google та встав Client ID і Client Secret.
+5. У **Authentication → URL Configuration** встанови Site URL `https://fitcoach-studio.vercel.app` і додай цей домен до Redirect URLs: `https://fitcoach-studio.vercel.app/**`.
+6. Збережи налаштування.
+
+### GitHub (необов'язково)
+1. Створи GitHub OAuth App у GitHub Developer Settings.
+2. Homepage URL: `https://fitcoach-studio.vercel.app`.
+3. Authorization callback URL вкажи той, який показує Supabase у **Authentication → Providers → GitHub**.
+4. Увімкни GitHub provider у Supabase та додай Client ID і Client Secret.
+
+Не надсилай Client Secret у чат і не додавай його до GitHub. Після налаштування перевір вхід на Production-домені.
