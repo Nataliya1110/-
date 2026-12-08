@@ -110,7 +110,7 @@ export default function AuthScreen() {
   }
 
   return <main style={{minHeight:"100vh",display:"grid",placeItems:"center",padding:20,background:"#f7f7fb",margin:0}}>
-    <section style={{width:"min(430px,100%)",background:"#fff",border:"1px solid #eeeef3",borderRadius:18,padding:30,boxShadow:"0 18px 60px #2720440d"}}>
+    <section style={{width:"min(430px,100%)",boxSizing:"border-box",background:"#fff",border:"1px solid #eeeef3",borderRadius:18,padding:30,boxShadow:"0 18px 60px #2720440d"}}>
       <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:26}}>
         <div style={{width:44,height:44,borderRadius:13,display:"grid",placeItems:"center",background:"#eeeaff",color:"#796bdc"}}><Activity/></div>
         <div><b style={{fontSize:19}}>fitcoach<span style={{color:"#887de0"}}>studio</span></b><small style={{display:"block",fontSize:9,letterSpacing:1,color:"#9da1ae"}}>ПАНЕЛЬ ТРЕНЕРА</small></div>
