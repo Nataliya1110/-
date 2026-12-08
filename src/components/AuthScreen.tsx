@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Activity, LockKeyhole, Mail } from "lucide-react";
+import { Activity, LockKeyhole, Mail, Github } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 export default function AuthScreen() {
@@ -43,6 +43,25 @@ export default function AuthScreen() {
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Не вдалося виконати запит. Спробуй ще раз.");
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signInWithProvider(provider: "google" | "github") {
+    if (!supabase) {
+      setNotice("Підключення до Supabase не налаштовано.");
+      return;
+    }
+    setBusy(true);
+    setNotice("");
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: window.location.origin },
+      });
+      if (error) throw error;
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Не вдалося увійти через вибраний сервіс.");
       setBusy(false);
     }
   }
@@ -104,6 +123,16 @@ export default function AuthScreen() {
         <label style={{fontSize:11,color:"#747989"}}><LockKeyhole size={14} style={{verticalAlign:"middle",marginRight:5}}/>Пароль<input required type="password" minLength={8} autoComplete={mode==="login"?"current-password":"new-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Не менше 8 символів" style={fieldStyle}/></label>
         <button disabled={busy || resending} type="submit" style={{border:0,borderRadius:9,padding:13,background:"#796bdc",color:"#fff",fontWeight:700,cursor:"pointer",marginTop:5}}>{busy?"Зачекай...":mode==="login"?"Увійти":"Зареєструватися"}</button>
       </form>
+      <div style={{display:"grid",gap:9,marginTop:16}}>
+        <button type="button" disabled={busy} onClick={()=>signInWithProvider("google")} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:10,width:"100%",border:"1px solid #e5e6ec",borderRadius:9,padding:12,background:"#fff",color:"#343746",fontWeight:650,cursor:"pointer"}}>
+          <span aria-hidden="true" style={{fontSize:17,fontWeight:800,color:"#4285F4"}}>G</span>
+          Продовжити з Google
+        </button>
+        <button type="button" disabled={busy} onClick={()=>signInWithProvider("github")} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:9,width:"100%",border:"1px solid #e5e6ec",borderRadius:9,padding:12,background:"#fff",color:"#343746",fontWeight:650,cursor:"pointer"}}>
+          <Github size={17}/>
+          Продовжити з GitHub
+        </button>
+      </div>
       {confirmationPending&&<form onSubmit={verifyEmailCode} style={{display:"grid",gap:9,marginTop:14}}><label style={{fontSize:11,color:"#747989"}}>Одноразовий код із листа<input inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e=>setOtp(e.target.value)} placeholder="Введи код підтвердження" style={fieldStyle}/></label><button type="submit" disabled={busy || !otp.trim()} style={{border:0,borderRadius:9,padding:12,background:"#eeeaff",color:"#6558c7",fontWeight:700,cursor:"pointer"}}>{busy?"Перевіряємо...":"Підтвердити код"}</button></form>}
       <button type="button" disabled={resending || busy} onClick={resendConfirmation} style={{display:"block",width:"100%",border:0,background:"none",color:"#796bdc",fontSize:11,fontWeight:600,cursor:"pointer",padding:"13px 4px 0"}}>{resending?"Надсилаємо лист...":"Посилання недійсне? Надіслати лист підтвердження повторно"}</button>
       {notice&&<p role="status" aria-live="polite" style={{fontSize:12,lineHeight:1.5,color:"#686e7c",background:"#f6f5ff",padding:11,borderRadius:8,marginTop:15}}>{notice}</p>}
